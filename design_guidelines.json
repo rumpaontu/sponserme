@@ -1,0 +1,127 @@
+{
+  "project_name": "SponsorMe",
+  "theme": "light",
+  "archetype": "Archetype 4 (Swiss & High-Contrast) + Modern Premium SaaS",
+  "design_philosophy": "Premium Minimalist UI, Stripe-inspired clean lines with generous whitespace, sharp typography, and energetic color accents to signify dynamic creator-brand connections.",
+  "colors": {
+    "background": {
+      "primary": "#FFFFFF",
+      "secondary": "#FAFAFA",
+      "tertiary": "#F4F4F5"
+    },
+    "text": {
+      "primary": "#0A0A0A",
+      "secondary": "#52525B",
+      "muted": "#A1A1AA"
+    },
+    "brand": {
+      "primary": "#6C63FF",
+      "secondary": "#00D2FF",
+      "gradient": "linear-gradient(135deg, #6C63FF 0%, #00D2FF 100%)"
+    },
+    "status": {
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6"
+    },
+    "borders": {
+      "default": "#E4E4E7",
+      "focus": "#6C63FF"
+    }
+  },
+  "typography": {
+    "headings": {
+      "font_family": "Outfit, sans-serif",
+      "weights": ["500", "600", "700"],
+      "letter_spacing": "tracking-tight"
+    },
+    "body": {
+      "font_family": "Inter, sans-serif",
+      "weights": ["400", "500"]
+    },
+    "hierarchy": {
+      "h1": "text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight",
+      "h2": "text-3xl md:text-4xl font-semibold tracking-tight",
+      "h3": "text-xl md:text-2xl font-semibold",
+      "body": "text-base leading-relaxed text-zinc-600",
+      "small": "text-sm text-zinc-500",
+      "label": "text-xs font-semibold uppercase tracking-wider text-zinc-500"
+    }
+  },
+  "layout_spacing": {
+    "philosophy": "Generous spacing. Containers with borders must have internal padding (p-6 or p-8).",
+    "grids": {
+      "marketing": "grid-cols-1 md:grid-cols-12 gap-8",
+      "dashboard": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6"
+    },
+    "containers": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "card_padding": "p-6 md:p-8"
+  },
+  "surfaces": {
+    "cards": "bg-white border border-zinc-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-200",
+    "glass_header": "bg-white/80 backdrop-blur-xl border-b border-zinc-100",
+    "inputs": "bg-white border border-zinc-200 rounded-lg focus:border-[#6C63FF] focus:ring-2 focus:ring-[#6C63FF]/20 transition-all",
+    "buttons": {
+      "primary": "bg-[#6C63FF] hover:bg-[#5952D4] text-white rounded-lg px-6 py-2.5 font-medium transition-colors shadow-sm",
+      "secondary": "bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-lg px-6 py-2.5 font-medium transition-colors",
+      "outline": "border border-zinc-200 hover:border-[#6C63FF] hover:text-[#6C63FF] text-zinc-700 rounded-lg px-6 py-2.5 font-medium transition-all"
+    }
+  },
+  "motion": {
+    "hover": "transition-all duration-200 ease-in-out",
+    "page_load": "staggered fade-up for grid items",
+    "interactive": "scale-95 on active click"
+  },
+  "icons": {
+    "library": "lucide-react",
+    "instructions": "Use lucide-react for standard UI icons. Stroke width 1.5 or 2."
+  },
+  "media": {
+    "hero_image": {
+      "url": "https://images.pexels.com/photos/7676408/pexels-photo-7676408.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Asian woman using a smartphone and ring light for video streaming indoors, showcasing modern technology.",
+      "placement": "Main landing page hero section, side-by-side or overlapping with the primary value proposition."
+    },
+    "3d_wallet_icon": {
+      "url": "https://images.pexels.com/photos/12198535/pexels-photo-12198535.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Bright 3D illustration of a purple wallet with cash and gold coins.",
+      "placement": "Used in the Influencer Portal Wallet section or features section highlighting the Earnings functionality."
+    },
+    "3d_targeting_icon": {
+      "url": "https://images.pexels.com/photos/6091284/pexels-photo-6091284.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Target bullseye graphic representing campaign targeting.",
+      "placement": "Used in the Brand Campaign Creator section to visually support 'Targeting Criteria'."
+    },
+    "3d_social_reach_icon": {
+      "url": "https://images.unsplash.com/photo-1644952354935-0bc0d25a9996?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwzfHwzZCUyMHdhbGxldCUyMGNvaW58ZW58MHx8fHwxNzc0NjUzODM3fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Coins/engagement flying out of a cell phone, representing digital reach and platform growth.",
+      "placement": "Used in the feature section for 'Multi-Platform Onboarding' or 'AI Vision Engagement Verification'."
+    },
+    "brand_logos": [
+      {
+        "url": "https://images.unsplash.com/photo-1760037034697-eee0b07ae072?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTF8MHwxfHNlYXJjaHw0fHxtaW5pbWFsaXN0JTIwY29ycG9yYXRlJTIwYnJhbmQlMjBsb2dvfGVufDB8fHx8MTc3NDY1MzgyN3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Apple sports logo on a dark background"
+      },
+      {
+        "url": "https://images.pexels.com/photos/21898300/pexels-photo-21898300.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Close-up of the Pexels logo on a black background"
+      }
+    ]
+  },
+  "component_instructions": {
+    "tech_stack": "React.js (.js files), Tailwind CSS, Shadcn UI",
+    "navigation": "Use a sticky glassmorphism header. Ensure desktop navigation uses direct links, not just a hamburger menu. Include a prominent 'Get Sponsored' or 'Login' button.",
+    "hero_section": "Follow a bento-style or split layout. Do NOT center everything. Overlay the hero image slightly to break the grid, but ensure it's fully visible and not darkened too much.",
+    "dashboard_cards": "Use flat white backgrounds with a 1px #E4E4E7 border and rounded-2xl. Do NOT overuse heavy drop shadows. Hover states should slightly lift the card and deepen the shadow.",
+    "data_tables": "Use Shadcn table component. Keep it clean without vertical borders. Use light gray (#FAFAFA) for table headers.",
+    "forms": "Use Shadcn forms. Inputs should have generous padding. Focus states MUST ring with the Royal Purple (#6C63FF) brand color.",
+    "testing": "CRITICAL: All interactive elements (buttons, inputs, tabs) MUST include a 'data-testid' attribute using kebab-case role-based naming (e.g., 'data-testid=\"login-submit-button\"')."
+  },
+  "page_specific_guidelines": {
+    "influencer_onboarding": "Use clear visual indicators (like the Lucide icons for Facebook, TikTok, etc.) with a step-by-step progress layout. Status indicators like 'Pending Verification' should use the warning/info colors.",
+    "brand_campaign_creator": "Complex targeting forms should use a bento-grid layout to segment 'Follower Threshold', 'Platform', and 'Payment Model' into digestible cards rather than a single massive vertical form.",
+    "influencer_portal": "The task feed should use a masonry or bento grid. Lock icons should visually communicate 'Tier Lockdown' for inaccessible tasks.",
+    "super_admin_panel": "Command-center density. Strict grid hierarchy. Use a side navigation menu. The 'Global Profit Control' slider should feel tactile."
+  }
+}
