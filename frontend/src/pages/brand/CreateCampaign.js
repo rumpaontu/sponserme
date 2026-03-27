@@ -1,0 +1,361 @@
+import React, { useState } from 'react';
+import DashboardLayout from '@/components/DashboardLayout';
+import { useAuth } from '@/App';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { 
+  Megaphone, 
+  Target, 
+  DollarSign, 
+  Users,
+  Loader2,
+  Facebook,
+  Instagram,
+  Youtube,
+  ArrowLeft
+} from 'lucide-react';
+
+const TikTokIcon = () => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+  </svg>
+);
+
+const CreateCampaign = () => {
+  const navigate = useNavigate();
+  const { token, API } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    platforms: [],
+    min_follower_tier: '',
+    payment_model: 'fixed',
+    fixed_pay_amount: '',
+    commission_percentage: '',
+    total_budget: '',
+    slots_available: '',
+    requirements: ''
+  });
+
+  const platforms = [
+    { id: 'facebook', label: 'Facebook', icon: <Facebook className="w-5 h-5" />, color: 'bg-blue-600' },
+    { id: 'instagram', label: 'Instagram', icon: <Instagram className="w-5 h-5" />, color: 'bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400' },
+    { id: 'tiktok', label: 'TikTok', icon: <TikTokIcon />, color: 'bg-black' },
+    { id: 'youtube', label: 'YouTube', icon: <Youtube className="w-5 h-5" />, color: 'bg-red-600' }
+  ];
+
+  const tiers = ['1k+', '5k+', '10k+', '50k+', '100k+'];
+
+  const handlePlatformToggle = (platformId) => {
+    setFormData(prev => ({
+      ...prev,
+      platforms: prev.platforms.includes(platformId)
+        ? prev.platforms.filter(p => p !== platformId)
+        : [...prev.platforms, platformId]
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (formData.platforms.length === 0) {
+      toast.error('Please select at least one platform');
+      return;
+    }
+
+    if (!formData.min_follower_tier) {
+      toast.error('Please select a minimum follower tier');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const payload = {
+        title: formData.title,
+        description: formData.description,
+        platforms: formData.platforms,
+        min_follower_tier: formData.min_follower_tier,
+        payment_model: formData.payment_model,
+        fixed_pay_amount: formData.payment_model === 'fixed' ? parseFloat(formData.fixed_pay_amount) : null,
+        commission_percentage: formData.payment_model === 'commission' ? parseFloat(formData.commission_percentage) : null,
+        total_budget: parseFloat(formData.total_budget),
+        slots_available: parseInt(formData.slots_available),
+        requirements: formData.requirements || null
+      };
+
+      const res = await fetch(`${API}/brand/campaigns`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        toast.success('Campaign created successfully!');
+        navigate('/brand/campaigns');
+      } else {
+        const error = await res.json();
+        throw new Error(error.detail || 'Failed to create campaign');
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="max-w-3xl mx-auto space-y-6" data-testid="create-campaign">
+        <div>
+          <Button 
+            variant="ghost" 
+            onClick={() => navigate('/brand/campaigns')}
+            className="mb-4"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Campaigns
+          </Button>
+          <h1 className="text-2xl md:text-3xl font-bold text-zinc-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            Create New Campaign
+          </h1>
+          <p className="text-zinc-500 mt-1">Set up your influencer marketing campaign.</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Basic Info */}
+          <Card className="border-zinc-200">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Megaphone className="w-5 h-5 text-[#6C63FF]" />
+                Campaign Details
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label>Campaign Title *</Label>
+                <Input
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  placeholder="e.g., Summer Product Launch"
+                  className="mt-1"
+                  required
+                  data-testid="campaign-title-input"
+                />
+              </div>
+              <div>
+                <Label>Description *</Label>
+                <Textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Describe what you want influencers to promote..."
+                  className="mt-1"
+                  rows={4}
+                  required
+                  data-testid="campaign-description-input"
+                />
+              </div>
+              <div>
+                <Label>Requirements (optional)</Label>
+                <Textarea
+                  value={formData.requirements}
+                  onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
+                  placeholder="Any specific requirements for content..."
+                  className="mt-1"
+                  rows={2}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Targeting */}
+          <Card className="border-zinc-200">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="w-5 h-5 text-[#6C63FF]" />
+                Targeting Criteria
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Platforms */}
+              <div>
+                <Label className="mb-3 block">Target Platforms *</Label>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {platforms.map((platform) => (
+                    <div
+                      key={platform.id}
+                      onClick={() => handlePlatformToggle(platform.id)}
+                      className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                        formData.platforms.includes(platform.id)
+                          ? 'border-[#6C63FF] bg-[#6C63FF]/5'
+                          : 'border-zinc-200 hover:border-zinc-300'
+                      }`}
+                      data-testid={`platform-${platform.id}`}
+                    >
+                      <div className={`w-8 h-8 rounded-lg ${platform.color} flex items-center justify-center text-white`}>
+                        {platform.icon}
+                      </div>
+                      <span className="font-medium text-zinc-900">{platform.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Follower Tier */}
+              <div>
+                <Label>Minimum Follower Tier *</Label>
+                <Select
+                  value={formData.min_follower_tier}
+                  onValueChange={(value) => setFormData({ ...formData, min_follower_tier: value })}
+                >
+                  <SelectTrigger className="mt-1" data-testid="follower-tier-select">
+                    <SelectValue placeholder="Select minimum tier" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tiers.map(tier => (
+                      <SelectItem key={tier} value={tier}>{tier} Followers</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Payment */}
+          <Card className="border-zinc-200">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-[#6C63FF]" />
+                Payment Model
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Payment Type */}
+              <div className="grid grid-cols-2 gap-4">
+                <div
+                  onClick={() => setFormData({ ...formData, payment_model: 'fixed' })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    formData.payment_model === 'fixed'
+                      ? 'border-[#6C63FF] bg-[#6C63FF]/5'
+                      : 'border-zinc-200 hover:border-zinc-300'
+                  }`}
+                  data-testid="payment-fixed"
+                >
+                  <h4 className="font-semibold text-zinc-900">Fixed Pay</h4>
+                  <p className="text-sm text-zinc-500 mt-1">Pay per approved post</p>
+                </div>
+                <div
+                  onClick={() => setFormData({ ...formData, payment_model: 'commission' })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    formData.payment_model === 'commission'
+                      ? 'border-[#6C63FF] bg-[#6C63FF]/5'
+                      : 'border-zinc-200 hover:border-zinc-300'
+                  }`}
+                  data-testid="payment-commission"
+                >
+                  <h4 className="font-semibold text-zinc-900">Commission</h4>
+                  <p className="text-sm text-zinc-500 mt-1">Pay per sale/click</p>
+                </div>
+              </div>
+
+              {/* Payment Amount */}
+              {formData.payment_model === 'fixed' ? (
+                <div>
+                  <Label>Amount per Post ($) *</Label>
+                  <Input
+                    type="number"
+                    value={formData.fixed_pay_amount}
+                    onChange={(e) => setFormData({ ...formData, fixed_pay_amount: e.target.value })}
+                    placeholder="50"
+                    className="mt-1"
+                    required
+                    data-testid="fixed-amount-input"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <Label>Commission Percentage (%) *</Label>
+                  <Input
+                    type="number"
+                    value={formData.commission_percentage}
+                    onChange={(e) => setFormData({ ...formData, commission_percentage: e.target.value })}
+                    placeholder="10"
+                    className="mt-1"
+                    max={50}
+                    required
+                    data-testid="commission-input"
+                  />
+                </div>
+              )}
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <Label>Total Budget ($) *</Label>
+                  <Input
+                    type="number"
+                    value={formData.total_budget}
+                    onChange={(e) => setFormData({ ...formData, total_budget: e.target.value })}
+                    placeholder="1000"
+                    className="mt-1"
+                    required
+                    data-testid="budget-input"
+                  />
+                </div>
+                <div>
+                  <Label>Number of Slots *</Label>
+                  <Input
+                    type="number"
+                    value={formData.slots_available}
+                    onChange={(e) => setFormData({ ...formData, slots_available: e.target.value })}
+                    placeholder="10"
+                    className="mt-1"
+                    required
+                    data-testid="slots-input"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Submit */}
+          <div className="flex justify-end gap-4">
+            <Button 
+              type="button" 
+              variant="outline"
+              onClick={() => navigate('/brand/campaigns')}
+            >
+              Cancel
+            </Button>
+            <Button 
+              type="submit"
+              className="bg-[#6C63FF] hover:bg-[#5952D4]"
+              disabled={loading}
+              data-testid="submit-campaign-btn"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                'Create Campaign'
+              )}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </DashboardLayout>
+  );
+};
+
+export default CreateCampaign;

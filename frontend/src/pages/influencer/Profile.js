@@ -1,0 +1,310 @@
+import React, { useEffect, useState } from 'react';
+import DashboardLayout from '@/components/DashboardLayout';
+import { useAuth } from '@/App';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
+
+const TikTokIcon = () => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+  </svg>
+);
+
+const InfluencerProfile = () => {
+  const { user, token, API } = useAuth();
+  const [profile, setProfile] = useState({
+    facebook_url: '',
+    instagram_url: '',
+    tiktok_url: '',
+    youtube_url: '',
+    bio: ''
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const res = await fetch(`${API}/influencer/profile`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setProfile({
+            facebook_url: data.facebook_url || '',
+            instagram_url: data.instagram_url || '',
+            tiktok_url: data.tiktok_url || '',
+            youtube_url: data.youtube_url || '',
+            bio: data.bio || '',
+            verification_status: data.verification_status,
+            follower_tier: data.follower_tier,
+            verified_platforms: data.verified_platforms || []
+          });
+        }
+      } catch (err) {
+        console.error('Failed to fetch profile:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProfile();
+  }, [API, token]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`${API}/influencer/profile`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({
+          facebook_url: profile.facebook_url || null,
+          instagram_url: profile.instagram_url || null,
+          tiktok_url: profile.tiktok_url || null,
+          youtube_url: profile.youtube_url || null,
+          bio: profile.bio || null
+        })
+      });
+
+      if (res.ok) {
+        toast.success('Profile updated successfully!');
+      } else {
+        throw new Error('Failed to update profile');
+      }
+    } catch (err) {
+      toast.error('Failed to save profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const getStatusIcon = (status) => {
+    if (status === 'verified') return <CheckCircle2 className="w-5 h-5 text-green-600" />;
+    if (status === 'rejected') return <AlertCircle className="w-5 h-5 text-red-600" />;
+    return <AlertCircle className="w-5 h-5 text-yellow-600" />;
+  };
+
+  const getStatusBadge = (status) => {
+    const styles = {
+      pending: 'bg-yellow-100 text-yellow-800',
+      verified: 'bg-green-100 text-green-800',
+      rejected: 'bg-red-100 text-red-800'
+    };
+    return styles[status] || styles.pending;
+  };
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center h-64">
+          <div className="w-8 h-8 border-4 border-[#6C63FF] border-t-transparent rounded-full animate-spin" />
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  return (
+    <DashboardLayout>
+      <div className="space-y-6" data-testid="influencer-profile">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-zinc-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            Profile Settings
+          </h1>
+          <p className="text-zinc-500 mt-1">Connect your social profiles and manage your account.</p>
+        </div>
+
+        {/* Verification Status Card */}
+        <Card className="border-zinc-200">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                {getStatusIcon(profile.verification_status)}
+                <div>
+                  <h3 className="font-semibold text-zinc-900">Verification Status</h3>
+                  <p className="text-sm text-zinc-500">
+                    {profile.verification_status === 'verified' 
+                      ? `You're a verified ${profile.follower_tier} influencer`
+                      : profile.verification_status === 'pending'
+                      ? 'Your profile is pending review by our team'
+                      : 'Your verification was rejected. Please update your profiles.'}
+                  </p>
+                </div>
+              </div>
+              <Badge className={getStatusBadge(profile.verification_status)}>
+                {profile.verification_status || 'Pending'}
+              </Badge>
+            </div>
+
+            {profile.verified_platforms?.length > 0 && (
+              <div className="mt-4 pt-4 border-t border-zinc-100">
+                <p className="text-sm text-zinc-600 mb-2">Verified Platforms:</p>
+                <div className="flex gap-2">
+                  {profile.verified_platforms.map(p => (
+                    <Badge key={p} variant="outline" className="capitalize">{p}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Basic Info */}
+        <Card className="border-zinc-200">
+          <CardHeader>
+            <CardTitle>Basic Information</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-2 gap-4">
+              <div>
+                <Label className="text-zinc-700">Name</Label>
+                <Input value={user?.name || ''} disabled className="mt-1 bg-zinc-50" />
+              </div>
+              <div>
+                <Label className="text-zinc-700">Email</Label>
+                <Input value={user?.email || ''} disabled className="mt-1 bg-zinc-50" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-zinc-700">Bio</Label>
+              <Textarea
+                value={profile.bio}
+                onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                placeholder="Tell brands about yourself..."
+                className="mt-1"
+                rows={3}
+                data-testid="bio-input"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Social Links */}
+        <Card className="border-zinc-200">
+          <CardHeader>
+            <CardTitle>Social Media Profiles</CardTitle>
+            <p className="text-sm text-zinc-500">Add your social media links for verification</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-2 gap-4">
+              {/* Facebook */}
+              <div>
+                <Label className="text-zinc-700 flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-blue-600 flex items-center justify-center">
+                    <Facebook className="w-4 h-4 text-white" />
+                  </div>
+                  Facebook Profile/Page URL
+                </Label>
+                <Input
+                  value={profile.facebook_url}
+                  onChange={(e) => setProfile({ ...profile, facebook_url: e.target.value })}
+                  placeholder="https://facebook.com/yourprofile"
+                  className="mt-1"
+                  data-testid="facebook-url-input"
+                />
+              </div>
+
+              {/* Instagram */}
+              <div>
+                <Label className="text-zinc-700 flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400 flex items-center justify-center">
+                    <Instagram className="w-4 h-4 text-white" />
+                  </div>
+                  Instagram Profile URL
+                </Label>
+                <Input
+                  value={profile.instagram_url}
+                  onChange={(e) => setProfile({ ...profile, instagram_url: e.target.value })}
+                  placeholder="https://instagram.com/yourprofile"
+                  className="mt-1"
+                  data-testid="instagram-url-input"
+                />
+              </div>
+
+              {/* TikTok */}
+              <div>
+                <Label className="text-zinc-700 flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-black flex items-center justify-center text-white">
+                    <TikTokIcon />
+                  </div>
+                  TikTok Profile URL
+                </Label>
+                <Input
+                  value={profile.tiktok_url}
+                  onChange={(e) => setProfile({ ...profile, tiktok_url: e.target.value })}
+                  placeholder="https://tiktok.com/@yourprofile"
+                  className="mt-1"
+                  data-testid="tiktok-url-input"
+                />
+              </div>
+
+              {/* YouTube */}
+              <div>
+                <Label className="text-zinc-700 flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-red-600 flex items-center justify-center">
+                    <Youtube className="w-4 h-4 text-white" />
+                  </div>
+                  YouTube Channel URL
+                </Label>
+                <Input
+                  value={profile.youtube_url}
+                  onChange={(e) => setProfile({ ...profile, youtube_url: e.target.value })}
+                  placeholder="https://youtube.com/@yourchannel"
+                  className="mt-1"
+                  data-testid="youtube-url-input"
+                />
+              </div>
+            </div>
+
+            <div className="pt-4">
+              <Button 
+                onClick={handleSave} 
+                disabled={saving}
+                className="bg-[#6C63FF] hover:bg-[#5952D4]"
+                data-testid="save-profile-btn"
+              >
+                <Save className="w-4 h-4 mr-2" />
+                {saving ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Verification Info */}
+        <Card className="border-zinc-200 bg-[#6C63FF]/5">
+          <CardContent className="p-6">
+            <h3 className="font-semibold text-zinc-900 mb-2">How Verification Works</h3>
+            <ul className="text-sm text-zinc-600 space-y-2">
+              <li className="flex items-start gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#6C63FF] text-white text-xs flex items-center justify-center mt-0.5">1</span>
+                Add your social media profile links above
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#6C63FF] text-white text-xs flex items-center justify-center mt-0.5">2</span>
+                Our team will verify your follower count and engagement
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#6C63FF] text-white text-xs flex items-center justify-center mt-0.5">3</span>
+                Once verified, you'll be assigned a tier (1k+, 5k+, 10k+, 50k+, 100k+)
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#6C63FF] text-white text-xs flex items-center justify-center mt-0.5">4</span>
+                Access exclusive campaigns matching your tier level!
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
+    </DashboardLayout>
+  );
+};
+
+export default InfluencerProfile;

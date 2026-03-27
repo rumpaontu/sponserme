@@ -1,53 +1,276 @@
-import { useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { Toaster } from "@/components/ui/sonner";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// Pages
+import Landing from "@/pages/Landing";
+import Login from "@/pages/Login";
+import Register from "@/pages/Register";
+import AuthCallback from "@/pages/AuthCallback";
+import InfluencerDashboard from "@/pages/influencer/Dashboard";
+import InfluencerProfile from "@/pages/influencer/Profile";
+import InfluencerTasks from "@/pages/influencer/Tasks";
+import InfluencerWallet from "@/pages/influencer/Wallet";
+import BrandDashboard from "@/pages/brand/Dashboard";
+import BrandCampaigns from "@/pages/brand/Campaigns";
+import BrandCreateCampaign from "@/pages/brand/CreateCampaign";
+import AdminDashboard from "@/pages/admin/Dashboard";
+import AdminVerification from "@/pages/admin/Verification";
+import AdminFinance from "@/pages/admin/Finance";
+import AdminPayouts from "@/pages/admin/Payouts";
 
-const Home = () => {
-  const helloWorldApi = async () => {
+const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+// Auth Context
+const AuthContext = createContext(null);
+
+export const useAuth = () => useContext(AuthContext);
+
+const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState(localStorage.getItem('token'));
+
+  const checkAuth = useCallback(async () => {
+    // CRITICAL: If returning from OAuth callback, skip the /me check
+    if (window.location.hash?.includes('session_id=')) {
+      setLoading(false);
+      return;
+    }
+
+    const storedToken = localStorage.getItem('token');
+    if (!storedToken) {
+      setLoading(false);
+      return;
+    }
+
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      const res = await fetch(`${API}/auth/me`, {
+        headers: { Authorization: `Bearer ${storedToken}` },
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const userData = await res.json();
+        setUser(userData);
+      } else {
+        localStorage.removeItem('token');
+        setToken(null);
+      }
+    } catch (err) {
+      console.error('Auth check failed:', err);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  const login = async (email, password) => {
+    const res = await fetch(`${API}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Login failed');
+    
+    localStorage.setItem('token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
+  };
+
+  const register = async (email, password, name, role) => {
+    const res = await fetch(`${API}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, name, role })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Registration failed');
+    
+    localStorage.setItem('token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
+  };
+
+  const loginWithGoogle = () => {
+    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
+    const redirectUrl = window.location.origin + '/auth/callback';
+    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  };
+
+  const setAuthUser = (userData, authToken) => {
+    setUser(userData);
+    if (authToken) {
+      localStorage.setItem('token', authToken);
+      setToken(authToken);
     }
   };
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+  const logout = async () => {
+    try {
+      await fetch(`${API}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      });
+    } catch (err) {
+      console.error('Logout error:', err);
+    }
+    localStorage.removeItem('token');
+    setToken(null);
+    setUser(null);
+  };
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <AuthContext.Provider value={{ user, token, loading, login, register, loginWithGoogle, setAuthUser, logout, API }}>
+      {children}
+    </AuthContext.Provider>
   );
 };
 
+// Protected Route
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-10 h-10 border-4 border-[#6C63FF] border-t-transparent rounded-full animate-spin" />
+          <p className="text-zinc-500">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const redirectPath = user.role === 'admin' ? '/admin' : user.role === 'brand' ? '/brand' : '/influencer';
+    return <Navigate to={redirectPath} replace />;
+  }
+
+  return children;
+};
+
+// Role-based redirect
+const RoleRedirect = () => {
+  const { user } = useAuth();
+  
+  if (!user) return <Navigate to="/login" replace />;
+  
+  switch (user.role) {
+    case 'admin':
+      return <Navigate to="/admin" replace />;
+    case 'brand':
+      return <Navigate to="/brand" replace />;
+    default:
+      return <Navigate to="/influencer" replace />;
+  }
+};
+
+function AppRouter() {
+  const location = useLocation();
+  
+  // Check for session_id in URL fragment (OAuth callback)
+  if (location.hash?.includes('session_id=')) {
+    return <AuthCallback />;
+  }
+
+  return (
+    <Routes>
+      {/* Public Routes */}
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/auth/callback" element={<AuthCallback />} />
+      
+      {/* Role Redirect */}
+      <Route path="/dashboard" element={<RoleRedirect />} />
+      
+      {/* Influencer Routes */}
+      <Route path="/influencer" element={
+        <ProtectedRoute allowedRoles={['influencer']}>
+          <InfluencerDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/influencer/profile" element={
+        <ProtectedRoute allowedRoles={['influencer']}>
+          <InfluencerProfile />
+        </ProtectedRoute>
+      } />
+      <Route path="/influencer/tasks" element={
+        <ProtectedRoute allowedRoles={['influencer']}>
+          <InfluencerTasks />
+        </ProtectedRoute>
+      } />
+      <Route path="/influencer/wallet" element={
+        <ProtectedRoute allowedRoles={['influencer']}>
+          <InfluencerWallet />
+        </ProtectedRoute>
+      } />
+      
+      {/* Brand Routes */}
+      <Route path="/brand" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <BrandDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/campaigns" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <BrandCampaigns />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/campaigns/new" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <BrandCreateCampaign />
+        </ProtectedRoute>
+      } />
+      
+      {/* Admin Routes */}
+      <Route path="/admin" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/verification" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminVerification />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/finance" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminFinance />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/payouts" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminPayouts />
+        </ProtectedRoute>
+      } />
+      
+      {/* Catch all */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRouter />
+        <Toaster position="top-right" richColors />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 
