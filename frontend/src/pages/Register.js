@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAuth } from '@/App';
 import { toast } from 'sonner';
 import { Sparkles, Mail, Lock, User, ArrowLeft } from 'lucide-react';
@@ -74,36 +73,36 @@ const Register = () => {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <Label className="text-zinc-700 mb-3 block">I am a...</Label>
-              <RadioGroup
-                value={formData.role}
-                onValueChange={(value) => setFormData({ ...formData, role: value })}
-                className="flex gap-4"
-              >
-                <div className="flex-1">
-                  <RadioGroupItem value="influencer" id="influencer" className="peer sr-only" />
-                  <Label
-                    htmlFor="influencer"
-                    className="flex flex-col items-center justify-center rounded-xl border-2 border-zinc-200 p-4 cursor-pointer hover:border-[#6C63FF] peer-data-[state=checked]:border-[#6C63FF] peer-data-[state=checked]:bg-[#6C63FF]/5 transition-all"
-                    data-testid="role-influencer"
-                  >
-                    <span className="text-2xl mb-1">🎯</span>
-                    <span className="font-medium text-zinc-900">Influencer</span>
-                    <span className="text-xs text-zinc-500">Earn from brands</span>
-                  </Label>
-                </div>
-                <div className="flex-1">
-                  <RadioGroupItem value="brand" id="brand" className="peer sr-only" />
-                  <Label
-                    htmlFor="brand"
-                    className="flex flex-col items-center justify-center rounded-xl border-2 border-zinc-200 p-4 cursor-pointer hover:border-[#6C63FF] peer-data-[state=checked]:border-[#6C63FF] peer-data-[state=checked]:bg-[#6C63FF]/5 transition-all"
-                    data-testid="role-brand"
-                  >
-                    <span className="text-2xl mb-1">🏢</span>
-                    <span className="font-medium text-zinc-900">Brand</span>
-                    <span className="text-xs text-zinc-500">Find creators</span>
-                  </Label>
-                </div>
-              </RadioGroup>
+              <div className="flex gap-4">
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, role: 'influencer' })}
+                  className={`flex-1 flex flex-col items-center justify-center rounded-xl border-2 p-4 cursor-pointer transition-all ${
+                    formData.role === 'influencer' 
+                      ? 'border-[#6C63FF] bg-[#6C63FF]/5' 
+                      : 'border-zinc-200 hover:border-[#6C63FF]'
+                  }`}
+                  data-testid="role-influencer"
+                >
+                  <span className="text-2xl mb-1">🎯</span>
+                  <span className="font-medium text-zinc-900">Influencer</span>
+                  <span className="text-xs text-zinc-500">Earn from brands</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, role: 'brand' })}
+                  className={`flex-1 flex flex-col items-center justify-center rounded-xl border-2 p-4 cursor-pointer transition-all ${
+                    formData.role === 'brand' 
+                      ? 'border-[#6C63FF] bg-[#6C63FF]/5' 
+                      : 'border-zinc-200 hover:border-[#6C63FF]'
+                  }`}
+                  data-testid="role-brand"
+                >
+                  <span className="text-2xl mb-1">🏢</span>
+                  <span className="font-medium text-zinc-900">Brand</span>
+                  <span className="text-xs text-zinc-500">Find creators</span>
+                </button>
+              </div>
             </div>
 
             <div>
