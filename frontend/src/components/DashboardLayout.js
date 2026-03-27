@@ -45,6 +45,7 @@ const DashboardLayout = ({ children }) => {
       case 'brand':
         return [
           { path: '/brand', label: 'Dashboard', icon: LayoutDashboard },
+          { path: '/brand/profile', label: 'Profile', icon: User },
           { path: '/brand/campaigns', label: 'Campaigns', icon: Megaphone },
           { path: '/brand/campaigns/new', label: 'Create Campaign', icon: PlusCircle },
         ];

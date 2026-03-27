@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User } from 'lucide-react';
 
 const TikTokIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
@@ -18,7 +19,10 @@ const TikTokIcon = () => (
 
 const InfluencerProfile = () => {
   const { user, token, API } = useAuth();
+  const fileInputRef = useRef(null);
   const [profile, setProfile] = useState({
+    profile_picture: '',
+    display_name: '',
     facebook_url: '',
     instagram_url: '',
     tiktok_url: '',
@@ -37,6 +41,8 @@ const InfluencerProfile = () => {
         if (res.ok) {
           const data = await res.json();
           setProfile({
+            profile_picture: data.profile_picture || '',
+            display_name: data.display_name || '',
             facebook_url: data.facebook_url || '',
             instagram_url: data.instagram_url || '',
             tiktok_url: data.tiktok_url || '',
@@ -57,6 +63,22 @@ const InfluencerProfile = () => {
     fetchProfile();
   }, [API, token]);
 
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Image must be less than 2MB');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProfile({ ...profile, profile_picture: reader.result });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -67,6 +89,8 @@ const InfluencerProfile = () => {
           Authorization: `Bearer ${token}` 
         },
         body: JSON.stringify({
+          profile_picture: profile.profile_picture || null,
+          display_name: profile.display_name || null,
           facebook_url: profile.facebook_url || null,
           instagram_url: profile.instagram_url || null,
           tiktok_url: profile.tiktok_url || null,
@@ -162,11 +186,49 @@ const InfluencerProfile = () => {
           <CardHeader>
             <CardTitle>Basic Information</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-6">
+            {/* Profile Picture */}
+            <div className="flex items-center gap-6">
+              <div className="relative">
+                <Avatar className="w-24 h-24 border-4 border-[#6C63FF]/20">
+                  <AvatarImage src={profile.profile_picture} />
+                  <AvatarFallback className="bg-[#6C63FF] text-white text-2xl">
+                    {user?.name?.charAt(0)?.toUpperCase() || <User className="w-8 h-8" />}
+                  </AvatarFallback>
+                </Avatar>
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 w-8 h-8 bg-[#6C63FF] rounded-full flex items-center justify-center text-white hover:bg-[#5952D4] transition-colors"
+                  data-testid="upload-picture-btn"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleImageUpload}
+                  accept="image/*"
+                  className="hidden"
+                />
+              </div>
+              <div>
+                <h3 className="font-semibold text-zinc-900">Profile Picture</h3>
+                <p className="text-sm text-zinc-500">Upload a photo to increase your visibility</p>
+                <p className="text-xs text-zinc-400 mt-1">Max 2MB, JPG or PNG</p>
+              </div>
+            </div>
+
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <Label className="text-zinc-700">Name</Label>
-                <Input value={user?.name || ''} disabled className="mt-1 bg-zinc-50" />
+                <Label className="text-zinc-700">Display Name</Label>
+                <Input 
+                  value={profile.display_name}
+                  onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
+                  placeholder="Your public display name"
+                  className="mt-1" 
+                  data-testid="display-name-input"
+                />
+                <p className="text-xs text-zinc-400 mt-1">This name will be shown to brands</p>
               </div>
               <div>
                 <Label className="text-zinc-700">Email</Label>

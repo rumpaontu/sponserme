@@ -74,6 +74,8 @@ class User(BaseModel):
 class InfluencerProfile(BaseModel):
     model_config = ConfigDict(extra="ignore")
     user_id: str
+    profile_picture: Optional[str] = None
+    display_name: Optional[str] = None
     facebook_url: Optional[str] = None
     instagram_url: Optional[str] = None
     tiktok_url: Optional[str] = None
@@ -84,6 +86,8 @@ class InfluencerProfile(BaseModel):
     bio: Optional[str] = None
 
 class InfluencerProfileUpdate(BaseModel):
+    profile_picture: Optional[str] = None
+    display_name: Optional[str] = None
     facebook_url: Optional[str] = None
     instagram_url: Optional[str] = None
     tiktok_url: Optional[str] = None
@@ -93,13 +97,17 @@ class InfluencerProfileUpdate(BaseModel):
 class BrandProfile(BaseModel):
     model_config = ConfigDict(extra="ignore")
     user_id: str
+    profile_picture: Optional[str] = None
     company_name: str
+    brand_tagline: Optional[str] = None
     website: Optional[str] = None
     logo_url: Optional[str] = None
     description: Optional[str] = None
 
 class BrandProfileUpdate(BaseModel):
+    profile_picture: Optional[str] = None
     company_name: Optional[str] = None
+    brand_tagline: Optional[str] = None
     website: Optional[str] = None
     logo_url: Optional[str] = None
     description: Optional[str] = None
@@ -198,7 +206,8 @@ class Notification(BaseModel):
 class PlatformSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
     settings_id: str = "global_settings"
-    service_fee_percentage: float = 15.0
+    influencer_fee_percentage: float = 10.0  # Fee deducted from influencer earnings
+    brand_fee_percentage: float = 5.0  # Fee charged to brand on top of budget
     updated_at: datetime
 
 class VerificationAction(BaseModel):
@@ -643,12 +652,12 @@ async def approve_submission(submission_id: str, request: Request):
     if not campaign:
         raise HTTPException(status_code=403, detail="Not authorized")
     
-    # Get platform settings for service fee
+    # Get platform settings for dual fee system
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
-    service_fee = settings.get("service_fee_percentage", 15) if settings else 15
+    influencer_fee = settings.get("influencer_fee_percentage", 10) if settings else 10
     
     amount = campaign.get("fixed_pay_amount", 0)
-    influencer_amount = amount * (1 - service_fee / 100)
+    influencer_amount = amount * (1 - influencer_fee / 100)
     
     await db.submissions.update_one(
         {"submission_id": submission_id},
@@ -675,7 +684,7 @@ async def approve_submission(submission_id: str, request: Request):
         "submission_status"
     )
     
-    return {"message": "Submission approved", "amount_paid": influencer_amount}
+    return {"message": "Submission approved", "amount_paid": influencer_amount, "fee_deducted": amount - influencer_amount}
 
 # ======================== WALLET ROUTES ========================
 
@@ -831,33 +840,79 @@ async def get_finance_dashboard(request: Request):
     
     # Get platform settings
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
-    service_fee = settings.get("service_fee_percentage", 15) if settings else 15
+    influencer_fee = settings.get("influencer_fee_percentage", 10) if settings else 10
+    brand_fee = settings.get("brand_fee_percentage", 5) if settings else 5
     
     # Calculate totals
     submissions = await db.submissions.find({"status": "approved"}, {"_id": 0}).to_list(1000)
-    total_paid = sum(s.get("amount_earned", 0) for s in submissions)
-    platform_profit = total_paid * (service_fee / (100 - service_fee))  # Reverse calculate
+    total_paid_to_influencers = sum(s.get("amount_earned", 0) for s in submissions)
+    
+    # Calculate fees collected
+    campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(1000)
+    total_brand_budget = sum(c.get("total_budget", 0) for c in campaigns)
+    brand_fees_collected = total_brand_budget * (brand_fee / 100)
+    
+    # Influencer fees (based on gross amounts before deduction)
+    gross_influencer_earnings = total_paid_to_influencers / (1 - influencer_fee/100) if influencer_fee < 100 else 0
+    influencer_fees_collected = gross_influencer_earnings - total_paid_to_influencers
+    
+    total_platform_profit = influencer_fees_collected + brand_fees_collected
     
     pending_withdrawals = await db.withdrawals.find({"status": "pending"}, {"_id": 0}).to_list(100)
     pending_amount = sum(w.get("amount", 0) for w in pending_withdrawals)
     
     return {
-        "total_revenue": total_paid + platform_profit,
-        "platform_profit": platform_profit,
-        "total_paid_to_influencers": total_paid,
+        "total_revenue": total_paid_to_influencers + total_platform_profit,
+        "platform_profit": total_platform_profit,
+        "influencer_fees_collected": influencer_fees_collected,
+        "brand_fees_collected": brand_fees_collected,
+        "total_paid_to_influencers": total_paid_to_influencers,
+        "total_brand_budget": total_brand_budget,
         "pending_payouts": pending_amount,
-        "service_fee_percentage": service_fee
+        "influencer_fee_percentage": influencer_fee,
+        "brand_fee_percentage": brand_fee
     }
 
+@api_router.put("/admin/settings/fees")
+async def update_platform_fees(request: Request):
+    user = await require_role(request, ["admin"])
+    body = await request.json()
+    influencer_fee = body.get("influencer_fee_percentage", 10)
+    brand_fee = body.get("brand_fee_percentage", 5)
+    
+    await db.platform_settings.update_one(
+        {"settings_id": "global_settings"},
+        {"$set": {
+            "influencer_fee_percentage": influencer_fee,
+            "brand_fee_percentage": brand_fee,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }},
+        upsert=True
+    )
+    return {
+        "message": "Fees updated",
+        "influencer_fee_percentage": influencer_fee,
+        "brand_fee_percentage": brand_fee
+    }
+
+# Keep old endpoint for compatibility
 @api_router.put("/admin/settings/service-fee")
 async def update_service_fee(request: Request):
     user = await require_role(request, ["admin"])
     body = await request.json()
     fee = body.get("service_fee_percentage", 15)
     
+    # Split old service fee 60/40 between influencer/brand fees
+    influencer_fee = fee * 0.6
+    brand_fee = fee * 0.4
+    
     await db.platform_settings.update_one(
         {"settings_id": "global_settings"},
-        {"$set": {"service_fee_percentage": fee, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        {"$set": {
+            "influencer_fee_percentage": influencer_fee,
+            "brand_fee_percentage": brand_fee,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }},
         upsert=True
     )
     return {"message": "Service fee updated", "new_fee": fee}
@@ -1084,14 +1139,26 @@ async def startup_event():
         await db.users.insert_one(admin_doc)
         logger.info("Admin user created: admin@sponsorme.com / admin123")
     
-    # Create platform settings if not exists
+    # Create platform settings if not exists or update to dual fee system
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"})
     if not settings:
         await db.platform_settings.insert_one({
             "settings_id": "global_settings",
-            "service_fee_percentage": 15.0,
+            "influencer_fee_percentage": 10.0,
+            "brand_fee_percentage": 5.0,
             "updated_at": datetime.now(timezone.utc).isoformat()
         })
+    elif "influencer_fee_percentage" not in settings:
+        # Migrate from old single fee to dual fee
+        old_fee = settings.get("service_fee_percentage", 15)
+        await db.platform_settings.update_one(
+            {"settings_id": "global_settings"},
+            {"$set": {
+                "influencer_fee_percentage": old_fee * 0.6,
+                "brand_fee_percentage": old_fee * 0.4,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
 
 # Include the router
 app.include_router(api_router)

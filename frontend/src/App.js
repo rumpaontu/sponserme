@@ -15,6 +15,7 @@ import InfluencerWallet from "@/pages/influencer/Wallet";
 import BrandDashboard from "@/pages/brand/Dashboard";
 import BrandCampaigns from "@/pages/brand/Campaigns";
 import BrandCreateCampaign from "@/pages/brand/CreateCampaign";
+import BrandProfile from "@/pages/brand/Profile";
 import AdminDashboard from "@/pages/admin/Dashboard";
 import AdminVerification from "@/pages/admin/Verification";
 import AdminFinance from "@/pages/admin/Finance";
@@ -232,6 +233,11 @@ function AppRouter() {
       <Route path="/brand/campaigns/new" element={
         <ProtectedRoute allowedRoles={['brand']}>
           <BrandCreateCampaign />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/profile" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <BrandProfile />
         </ProtectedRoute>
       } />
       
