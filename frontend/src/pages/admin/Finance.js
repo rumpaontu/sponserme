@@ -20,7 +20,8 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Smartphone
+  Smartphone,
+  Gift
 } from 'lucide-react';
 
 const AdminFinance = () => {
@@ -28,6 +29,8 @@ const AdminFinance = () => {
   const [finance, setFinance] = useState(null);
   const [influencerFee, setInfluencerFee] = useState(10);
   const [brandFee, setBrandFee] = useState(10);
+  const [brandReferral, setBrandReferral] = useState(2);
+  const [influencerReferral, setInfluencerReferral] = useState(1);
   const [paymentInfo, setPaymentInfo] = useState({
     bkash_number: '',
     nagad_number: '',
@@ -56,6 +59,8 @@ const AdminFinance = () => {
         setFinance(data);
         setInfluencerFee(data.influencer_fee_percentage || 10);
         setBrandFee(data.brand_fee_percentage || 10);
+        setBrandReferral(data.brand_referral_percentage ?? 2);
+        setInfluencerReferral(data.influencer_referral_percentage ?? 1);
         setPaymentInfo({
           bkash_number: data.bkash_number || '',
           nagad_number: data.nagad_number || '',
@@ -81,7 +86,9 @@ const AdminFinance = () => {
         },
         body: JSON.stringify({ 
           influencer_fee_percentage: influencerFee,
-          brand_fee_percentage: brandFee
+          brand_fee_percentage: brandFee,
+          brand_referral_percentage: brandReferral,
+          influencer_referral_percentage: influencerReferral
         })
       });
 
@@ -153,7 +160,7 @@ const AdminFinance = () => {
   }
 
   const pendingDeposits = deposits.filter(d => d.status === 'pending');
-  const hasChanges = influencerFee !== finance?.influencer_fee_percentage || brandFee !== finance?.brand_fee_percentage;
+  const hasChanges = influencerFee !== finance?.influencer_fee_percentage || brandFee !== finance?.brand_fee_percentage || brandReferral !== finance?.brand_referral_percentage || influencerReferral !== finance?.influencer_referral_percentage;
 
   return (
     <DashboardLayout>
@@ -285,6 +292,69 @@ const AdminFinance = () => {
                     />
                     <div className="p-3 bg-[#6C63FF]/10 rounded-lg text-sm">
                       <strong>Example:</strong> ৳10,000 campaign → Brand pays ৳{(10000 * (1 + brandFee/100)).toFixed(0)} (৳{(10000 * brandFee/100).toFixed(0)} fee)
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Referral Commission Settings */}
+            <div className="grid lg:grid-cols-2 gap-6">
+              {/* Brand Referral */}
+              <Card className="border-zinc-200 border-l-4 border-l-[#F59E0B]">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Gift className="w-5 h-5 text-[#F59E0B]" />
+                    Brand Referral Bonus
+                  </CardTitle>
+                  <p className="text-sm text-zinc-500">Bonus given to referrer when referred brand creates campaigns</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-zinc-600">Bonus Rate</p>
+                      <span className="text-3xl font-bold text-[#F59E0B]">{brandReferral}%</span>
+                    </div>
+                    <Slider
+                      value={[brandReferral]}
+                      onValueChange={(value) => setBrandReferral(value[0])}
+                      max={10}
+                      min={0}
+                      step={0.5}
+                      data-testid="brand-referral-slider"
+                    />
+                    <div className="p-3 bg-[#F59E0B]/10 rounded-lg text-sm">
+                      <strong>Example:</strong> ৳10,000 campaign → Referrer gets ৳{(10000 * brandReferral / 100).toFixed(0)} bonus
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Influencer Referral */}
+              <Card className="border-zinc-200 border-l-4 border-l-[#10B981]">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Gift className="w-5 h-5 text-[#10B981]" />
+                    Influencer Referral Bonus
+                  </CardTitle>
+                  <p className="text-sm text-zinc-500">Bonus given to referrer when referred influencer earns</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-zinc-600">Bonus Rate</p>
+                      <span className="text-3xl font-bold text-[#10B981]">{influencerReferral}%</span>
+                    </div>
+                    <Slider
+                      value={[influencerReferral]}
+                      onValueChange={(value) => setInfluencerReferral(value[0])}
+                      max={10}
+                      min={0}
+                      step={0.5}
+                      data-testid="influencer-referral-slider"
+                    />
+                    <div className="p-3 bg-[#10B981]/10 rounded-lg text-sm">
+                      <strong>Example:</strong> ৳100 earned → Referrer gets ৳{(100 * influencerReferral / 100).toFixed(1)} bonus
                     </div>
                   </div>
                 </CardContent>

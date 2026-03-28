@@ -1061,7 +1061,9 @@ async def get_finance_dashboard(request: Request):
         "brand_fee_percentage": brand_fee,
         "bkash_number": settings.get("bkash_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
         "nagad_number": settings.get("nagad_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
-        "rocket_number": settings.get("rocket_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX"
+        "rocket_number": settings.get("rocket_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "brand_referral_percentage": settings.get("brand_referral_percentage", 2.0) if settings else 2.0,
+        "influencer_referral_percentage": settings.get("influencer_referral_percentage", 1.0) if settings else 1.0
     }
 
 @api_router.put("/admin/settings/fees")
@@ -1070,20 +1072,30 @@ async def update_platform_fees(request: Request):
     body = await request.json()
     influencer_fee = body.get("influencer_fee_percentage", 10)
     brand_fee = body.get("brand_fee_percentage", 10)
+    brand_referral = body.get("brand_referral_percentage")
+    influencer_referral = body.get("influencer_referral_percentage")
+    
+    update_data = {
+        "influencer_fee_percentage": influencer_fee,
+        "brand_fee_percentage": brand_fee,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    if brand_referral is not None:
+        update_data["brand_referral_percentage"] = brand_referral
+    if influencer_referral is not None:
+        update_data["influencer_referral_percentage"] = influencer_referral
     
     await db.platform_settings.update_one(
         {"settings_id": "global_settings"},
-        {"$set": {
-            "influencer_fee_percentage": influencer_fee,
-            "brand_fee_percentage": brand_fee,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }},
+        {"$set": update_data},
         upsert=True
     )
     return {
         "message": "Fees updated",
         "influencer_fee_percentage": influencer_fee,
-        "brand_fee_percentage": brand_fee
+        "brand_fee_percentage": brand_fee,
+        "brand_referral_percentage": brand_referral,
+        "influencer_referral_percentage": influencer_referral
     }
 
 @api_router.put("/admin/settings/payment-info")
@@ -1512,8 +1524,12 @@ async def process_referral_bonus(user_id: str, amount: float, bonus_type: str):
     if not referrer:
         return
     
-    # Calculate bonus: 2% for brand campaigns, 1% for influencer earnings
-    bonus_percentage = 2.0 if bonus_type == "brand_campaign" else 1.0
+    # Get configurable referral percentages from platform settings
+    settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+    brand_referral_pct = settings.get("brand_referral_percentage", 2.0) if settings else 2.0
+    influencer_referral_pct = settings.get("influencer_referral_percentage", 1.0) if settings else 1.0
+    
+    bonus_percentage = brand_referral_pct if bonus_type == "brand_campaign" else influencer_referral_pct
     bonus_amount = amount * (bonus_percentage / 100)
     
     if bonus_amount <= 0:

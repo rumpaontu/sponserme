@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User } from 'lucide-react';
+import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User, Gift, Copy, Share2 } from 'lucide-react';
 
 const TikTokIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
@@ -29,17 +29,20 @@ const InfluencerProfile = () => {
     youtube_url: '',
     bio: ''
   });
+  const [referralStats, setReferralStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const res = await fetch(`${API}/influencer/profile`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
+        const headers = { Authorization: `Bearer ${token}` };
+        const [profileRes, referralRes] = await Promise.all([
+          fetch(`${API}/influencer/profile`, { headers }),
+          fetch(`${API}/referral/stats`, { headers })
+        ]);
+        if (profileRes.ok) {
+          const data = await profileRes.json();
           setProfile({
             profile_picture: data.profile_picture || '',
             display_name: data.display_name || '',
@@ -53,6 +56,7 @@ const InfluencerProfile = () => {
             verified_platforms: data.verified_platforms || []
           });
         }
+        if (referralRes.ok) setReferralStats(await referralRes.json());
       } catch (err) {
         console.error('Failed to fetch profile:', err);
       } finally {
@@ -339,6 +343,75 @@ const InfluencerProfile = () => {
             </div>
           </CardContent>
         </Card>
+
+        {/* Referral Link */}
+        {referralStats && (
+          <Card className="border-zinc-200 border-l-4 border-l-[#6C63FF]" data-testid="profile-referral-section">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Gift className="w-5 h-5 text-[#6C63FF]" />
+                Your Referral Link
+              </CardTitle>
+              <p className="text-sm text-zinc-500">Share your code and earn bonus from referrals!</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="p-4 bg-[#6C63FF]/5 rounded-xl">
+                <p className="text-sm text-zinc-600 mb-2">Your Referral Code</p>
+                <div className="flex items-center gap-3">
+                  <code className="text-xl font-bold text-[#6C63FF] tracking-wider" data-testid="profile-referral-code">
+                    {referralStats.referral_code}
+                  </code>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(referralStats.referral_code);
+                      toast.success('Referral code copied!');
+                    }}
+                    data-testid="profile-copy-code"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+              <div className="p-4 bg-zinc-50 rounded-xl">
+                <p className="text-sm text-zinc-600 mb-2">Your Referral Link</p>
+                <div className="flex items-center gap-2">
+                  <code className="text-sm text-[#6C63FF] break-all flex-1" data-testid="profile-referral-link">
+                    {window.location.origin}/register?ref={referralStats.referral_code}
+                  </code>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const url = `${window.location.origin}/register?ref=${referralStats.referral_code}`;
+                      navigator.clipboard.writeText(url);
+                      toast.success('Referral link copied!');
+                    }}
+                    data-testid="profile-copy-link"
+                  >
+                    <Share2 className="w-4 h-4 mr-1" />
+                    Copy Link
+                  </Button>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-xl font-bold text-zinc-900">{referralStats.total_referrals}</p>
+                  <p className="text-xs text-zinc-500">Total Referrals</p>
+                </div>
+                <div className="p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-xl font-bold text-[#10B981]">৳{referralStats.total_bonus_earned.toFixed(2)}</p>
+                  <p className="text-xs text-zinc-500">Total Bonus</p>
+                </div>
+                <div className="p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-xl font-bold text-[#6C63FF]">৳{referralStats.referral_earnings_balance.toFixed(2)}</p>
+                  <p className="text-xs text-zinc-500">Balance</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Verification Info */}
         <Card className="border-zinc-200 bg-[#6C63FF]/5">
