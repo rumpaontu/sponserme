@@ -25,7 +25,8 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronDown
+  ChevronDown,
+  Newspaper
 } from 'lucide-react';
 
 const DashboardLayout = ({ children }) => {
@@ -38,6 +39,7 @@ const DashboardLayout = ({ children }) => {
       case 'influencer':
         return [
           { path: '/influencer', label: 'Dashboard', icon: LayoutDashboard },
+          { path: '/feed', label: 'Feed', icon: Newspaper },
           { path: '/influencer/profile', label: 'Profile', icon: User },
           { path: '/influencer/tasks', label: 'Tasks', icon: ListTodo },
           { path: '/influencer/wallet', label: 'Wallet', icon: Wallet },
@@ -45,6 +47,7 @@ const DashboardLayout = ({ children }) => {
       case 'brand':
         return [
           { path: '/brand', label: 'Dashboard', icon: LayoutDashboard },
+          { path: '/feed', label: 'Feed', icon: Newspaper },
           { path: '/brand/wallet', label: 'Wallet', icon: Wallet },
           { path: '/brand/profile', label: 'Profile', icon: User },
           { path: '/brand/campaigns', label: 'Campaigns', icon: Megaphone },

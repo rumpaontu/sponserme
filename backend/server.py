@@ -1627,6 +1627,198 @@ async def startup_event():
         )
 
 # Include the router
+# ======================== SOCIAL FEED ========================
+
+NICHE_TAGS = [
+    "Fashion", "Beauty", "Tech", "Gaming", "Food", "Fitness",
+    "Travel", "Lifestyle", "Education", "Music", "Comedy", "Business",
+    "Health", "Photography", "Art", "Sports", "Finance", "Entertainment"
+]
+
+@api_router.get("/feed/niches")
+async def get_niche_tags():
+    return NICHE_TAGS
+
+@api_router.post("/feed/posts")
+async def create_feed_post(request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    
+    text = body.get("text", "").strip()
+    image_base64 = body.get("image_base64")
+    tags = body.get("tags", [])
+    
+    if not text and not image_base64:
+        raise HTTPException(status_code=400, detail="Post must have text or image")
+    
+    # Get user profile info
+    display_name = user.get("name", "User")
+    profile_picture = user.get("picture")
+    
+    if user["role"] == "influencer":
+        profile = await db.influencer_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        if profile:
+            display_name = profile.get("display_name") or display_name
+            profile_picture = profile.get("profile_picture") or profile_picture
+    elif user["role"] == "brand":
+        profile = await db.brand_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        if profile:
+            display_name = profile.get("company_name") or display_name
+            profile_picture = profile.get("profile_picture") or profile_picture
+    
+    post = {
+        "post_id": f"post_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "user_role": user["role"],
+        "user_name": display_name,
+        "user_picture": profile_picture,
+        "text": text,
+        "image_base64": image_base64,
+        "tags": [t for t in tags if t in NICHE_TAGS][:5],
+        "likes": [],
+        "like_count": 0,
+        "comment_count": 0,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.feed_posts.insert_one(post)
+    post.pop("_id", None)
+    return post
+
+@api_router.get("/feed/posts")
+async def get_feed_posts(request: Request, filter_type: str = "all", niche: str = None, page: int = 1, limit: int = 20):
+    user = await get_current_user(request)
+    
+    query = {}
+    if filter_type == "influencer":
+        query["user_role"] = "influencer"
+    elif filter_type == "brand":
+        query["user_role"] = "brand"
+    
+    if niche and niche in NICHE_TAGS:
+        query["tags"] = niche
+    
+    skip = (page - 1) * limit
+    total = await db.feed_posts.count_documents(query)
+    posts = await db.feed_posts.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    # Add user's like status
+    for post in posts:
+        post["is_liked"] = user["user_id"] in post.get("likes", [])
+        post.pop("likes", None)  # Don't send full likes array
+    
+    return {
+        "posts": posts,
+        "total": total,
+        "page": page,
+        "has_more": skip + limit < total
+    }
+
+@api_router.post("/feed/posts/{post_id}/like")
+async def toggle_like_post(post_id: str, request: Request):
+    user = await get_current_user(request)
+    
+    post = await db.feed_posts.find_one({"post_id": post_id}, {"_id": 0})
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    
+    likes = post.get("likes", [])
+    if user["user_id"] in likes:
+        await db.feed_posts.update_one(
+            {"post_id": post_id},
+            {"$pull": {"likes": user["user_id"]}, "$inc": {"like_count": -1}}
+        )
+        return {"liked": False, "like_count": post.get("like_count", 1) - 1}
+    else:
+        await db.feed_posts.update_one(
+            {"post_id": post_id},
+            {"$push": {"likes": user["user_id"]}, "$inc": {"like_count": 1}}
+        )
+        # Notify post owner
+        if post["user_id"] != user["user_id"]:
+            liker_name = user.get("name", "Someone")
+            await create_notification(
+                post["user_id"],
+                "New Like",
+                f"{liker_name} liked your post",
+                "system"
+            )
+        return {"liked": True, "like_count": post.get("like_count", 0) + 1}
+
+@api_router.post("/feed/posts/{post_id}/comments")
+async def add_comment(post_id: str, request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    
+    text = body.get("text", "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Comment text is required")
+    
+    post = await db.feed_posts.find_one({"post_id": post_id}, {"_id": 0})
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    
+    # Get commenter profile
+    display_name = user.get("name", "User")
+    profile_picture = user.get("picture")
+    if user["role"] == "influencer":
+        profile = await db.influencer_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        if profile:
+            display_name = profile.get("display_name") or display_name
+            profile_picture = profile.get("profile_picture") or profile_picture
+    elif user["role"] == "brand":
+        profile = await db.brand_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        if profile:
+            display_name = profile.get("company_name") or display_name
+            profile_picture = profile.get("profile_picture") or profile_picture
+    
+    comment = {
+        "comment_id": f"cmt_{uuid.uuid4().hex[:12]}",
+        "post_id": post_id,
+        "user_id": user["user_id"],
+        "user_role": user["role"],
+        "user_name": display_name,
+        "user_picture": profile_picture,
+        "text": text,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.feed_comments.insert_one(comment)
+    await db.feed_posts.update_one({"post_id": post_id}, {"$inc": {"comment_count": 1}})
+    
+    # Notify post owner
+    if post["user_id"] != user["user_id"]:
+        await create_notification(
+            post["user_id"],
+            "New Comment",
+            f"{display_name} commented on your post",
+            "system"
+        )
+    
+    comment.pop("_id", None)
+    return comment
+
+@api_router.get("/feed/posts/{post_id}/comments")
+async def get_comments(post_id: str, request: Request):
+    await get_current_user(request)
+    comments = await db.feed_comments.find({"post_id": post_id}, {"_id": 0}).sort("created_at", 1).to_list(100)
+    return comments
+
+@api_router.delete("/feed/posts/{post_id}")
+async def delete_feed_post(post_id: str, request: Request):
+    user = await get_current_user(request)
+    
+    post = await db.feed_posts.find_one({"post_id": post_id}, {"_id": 0})
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    
+    if post["user_id"] != user["user_id"] and user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to delete this post")
+    
+    await db.feed_posts.delete_one({"post_id": post_id})
+    await db.feed_comments.delete_many({"post_id": post_id})
+    return {"message": "Post deleted"}
+
 app.include_router(api_router)
 
 # CORS

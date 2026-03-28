@@ -23,6 +23,7 @@ import AdminFinance from "@/pages/admin/Finance";
 import AdminPayouts from "@/pages/admin/Payouts";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
+import Feed from "@/pages/Feed";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -206,6 +207,11 @@ function AppRouter() {
       <Route path="/profile/influencer/:userId" element={
         <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
           <InfluencerPublicProfile />
+        </ProtectedRoute>
+      } />
+      <Route path="/feed" element={
+        <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
+          <Feed />
         </ProtectedRoute>
       } />
       
