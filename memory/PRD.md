@@ -55,9 +55,12 @@
 - Public Influencer Profile page (`/profile/influencer/:userId`) with stats
 - Referral code system (auto-generated on registration)
 - Referral code input on Registration form (supports URL param `?ref=CODE`)
-- Referral bonus processing (2% for referred brands, 1% for referred influencers)
+- Referral bonus processing (configurable % for brands and influencers)
 - Referral stats display in Influencer & Brand wallets
+- Referral code + link display on Influencer Profile and Brand Profile pages
 - Clickable profile links in Task Feed and Campaign Submissions
+- Admin-configurable referral commission rates in Finance panel (default 2% brand, 1% influencer)
+- All currency displayed as ৳ (Bangladeshi Taka)
 
 ---
 
