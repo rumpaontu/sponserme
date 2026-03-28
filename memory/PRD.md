@@ -62,6 +62,17 @@
 - Admin-configurable referral commission rates in Finance panel (default 2% brand, 1% influencer)
 - All currency displayed as ৳ (Bangladeshi Taka)
 
+### Phase 3 - Social Feed (DONE - Feb 2026)
+- Social feed (like Facebook/Instagram) accessible from `/feed` for all roles
+- Post creation: Text + Image (base64) + up to 5 niche tags
+- 18 predefined niche tags (Fashion, Beauty, Tech, Gaming, Food, Fitness, etc.)
+- Filter tabs: All / Influencers / Brands / By Niche dropdown
+- Like toggle with real-time count update + notifications
+- Comment system with threaded display
+- Delete own posts (admin can delete any)
+- Clickable user profiles in post headers
+- Feed sidebar item added for Influencer and Brand dashboards
+
 ---
 
 ## Pending / Upcoming Tasks
