@@ -12,9 +12,12 @@
 4. **Super Admin Panel**: Verification queue, Global Profit Control, Finance Dashboard, Manual Payouts
 5. **AI Automation**: Gemini 3 Flash vision scanning for Brand Logo/Engagement on screenshots
 
+### Currency
+- All monetary values use ৳ (Bangladeshi Taka) symbol — targeted for Bangladeshi market
+- SendGrid Email Notifications
+
 ### Integrations
 - JWT & Emergent Google Auth
-- SendGrid Email Notifications
 - Gemini 3 Flash (via Emergent LLM Key)
 
 ---

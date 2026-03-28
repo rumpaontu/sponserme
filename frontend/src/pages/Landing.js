@@ -213,7 +213,7 @@ const Landing = () => {
                   </div>
                   <div>
                     <p className="text-xs text-zinc-500">Earnings Today</p>
-                    <p className="font-bold text-zinc-900">$1,240</p>
+                    <p className="font-bold text-zinc-900">৳1,240</p>
                   </div>
                 </div>
               </div>

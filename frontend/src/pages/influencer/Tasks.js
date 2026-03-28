@@ -228,7 +228,7 @@ const InfluencerTasks = () => {
                         <DollarSign className="w-4 h-4" />
                         <span className="font-semibold">
                           {task.payment_model === 'fixed' 
-                            ? `$${task.fixed_pay_amount}` 
+                            ? `৳${task.fixed_pay_amount}` 
                             : `${task.commission_percentage}%`}
                         </span>
                         <span className="text-zinc-400 text-sm">
@@ -343,7 +343,7 @@ const InfluencerTasks = () => {
                     </div>
                     <div className="flex items-center gap-3">
                       {sub.amount_earned > 0 && (
-                        <span className="text-green-600 font-semibold">${sub.amount_earned.toFixed(2)}</span>
+                        <span className="text-green-600 font-semibold">৳{sub.amount_earned.toFixed(2)}</span>
                       )}
                       <Badge className={
                         sub.status === 'approved' ? 'bg-green-100 text-green-800' :

@@ -116,28 +116,28 @@ const InfluencerWallet = () => {
   const stats = [
     { 
       label: 'Available Balance', 
-      value: `$${wallet?.balance?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.balance?.toFixed(2) || '0.00'}`, 
       icon: WalletIcon,
       color: 'text-[#10B981]',
       bg: 'bg-[#10B981]/10'
     },
     { 
       label: 'Total Earned', 
-      value: `$${wallet?.total_earned?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.total_earned?.toFixed(2) || '0.00'}`, 
       icon: TrendingUp,
       color: 'text-[#6C63FF]',
       bg: 'bg-[#6C63FF]/10'
     },
     { 
       label: 'Total Withdrawn', 
-      value: `$${wallet?.total_withdrawn?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.total_withdrawn?.toFixed(2) || '0.00'}`, 
       icon: ArrowDownToLine,
       color: 'text-[#00D2FF]',
       bg: 'bg-[#00D2FF]/10'
     },
     { 
       label: 'Pending Withdrawal', 
-      value: `$${wallet?.pending_withdrawal?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.pending_withdrawal?.toFixed(2) || '0.00'}`, 
       icon: Clock,
       color: 'text-[#F59E0B]',
       bg: 'bg-[#F59E0B]/10'
@@ -172,7 +172,7 @@ const InfluencerWallet = () => {
               </DialogHeader>
               <div className="space-y-4 mt-4">
                 <div>
-                  <Label>Amount ($)</Label>
+                  <Label>Amount (৳)</Label>
                   <Input
                     type="number"
                     placeholder="0.00"
@@ -182,7 +182,7 @@ const InfluencerWallet = () => {
                     className="mt-1"
                     data-testid="withdraw-amount-input"
                   />
-                  <p className="text-xs text-zinc-500 mt-1">Available: ${wallet?.balance?.toFixed(2)}</p>
+                  <p className="text-xs text-zinc-500 mt-1">Available: ৳{wallet?.balance?.toFixed(2)}</p>
                 </div>
 
                 <div>
@@ -308,11 +308,11 @@ const InfluencerWallet = () => {
                   <p className="text-xs text-zinc-500">Total Referrals</p>
                 </div>
                 <div className="text-center p-3 bg-zinc-50 rounded-lg">
-                  <p className="text-2xl font-bold text-[#10B981]">${referralStats.total_bonus_earned.toFixed(2)}</p>
+                  <p className="text-2xl font-bold text-[#10B981]">৳{referralStats.total_bonus_earned.toFixed(2)}</p>
                   <p className="text-xs text-zinc-500">Total Bonus</p>
                 </div>
                 <div className="text-center p-3 bg-zinc-50 rounded-lg">
-                  <p className="text-2xl font-bold text-[#6C63FF]">${referralStats.referral_earnings_balance.toFixed(2)}</p>
+                  <p className="text-2xl font-bold text-[#6C63FF]">৳{referralStats.referral_earnings_balance.toFixed(2)}</p>
                   <p className="text-xs text-zinc-500">Balance</p>
                 </div>
               </div>
@@ -364,7 +364,7 @@ const InfluencerWallet = () => {
                          <Clock className="w-5 h-5 text-yellow-600" />}
                       </div>
                       <div>
-                        <p className="font-medium text-zinc-900">${w.amount.toFixed(2)}</p>
+                        <p className="font-medium text-zinc-900">৳{w.amount.toFixed(2)}</p>
                         <p className="text-sm text-zinc-500">
                           {w.payment_method.toUpperCase()} • {w.payment_number}
                         </p>

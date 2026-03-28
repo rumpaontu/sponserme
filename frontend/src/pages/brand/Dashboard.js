@@ -91,7 +91,7 @@ const BrandDashboard = () => {
     },
     { 
       label: 'Total Spent', 
-      value: `$${stats.totalSpent.toFixed(2)}`, 
+      value: `৳${stats.totalSpent.toFixed(2)}`, 
       icon: DollarSign,
       color: 'text-[#F59E0B]',
       bg: 'bg-[#F59E0B]/10'
@@ -164,7 +164,7 @@ const BrandDashboard = () => {
                       <h4 className="font-semibold text-zinc-900">{campaign.title}</h4>
                       <p className="text-sm text-zinc-500">
                         {campaign.slots_filled}/{campaign.slots_available} slots filled • 
-                        ${campaign.remaining_budget.toFixed(2)} remaining
+                        ৳{campaign.remaining_budget.toFixed(2)} remaining
                       </p>
                     </div>
                     <div className="flex items-center gap-3">

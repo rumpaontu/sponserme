@@ -96,7 +96,7 @@ const AdminDashboard = () => {
                   </div>
                   <div>
                     <p className="font-semibold text-zinc-900">Platform Revenue</p>
-                    <p className="text-2xl font-bold text-[#10B981]">${finance?.total_revenue?.toFixed(2) || '0.00'}</p>
+                    <p className="text-2xl font-bold text-[#10B981]">৳{finance?.total_revenue?.toFixed(2) || '0.00'}</p>
                   </div>
                 </div>
                 <ArrowRight className="w-5 h-5 text-zinc-400" />
@@ -113,7 +113,7 @@ const AdminDashboard = () => {
                   </div>
                   <div>
                     <p className="font-semibold text-zinc-900">Pending Payouts</p>
-                    <p className="text-2xl font-bold text-[#00D2FF]">${finance?.pending_payouts?.toFixed(2) || '0.00'}</p>
+                    <p className="text-2xl font-bold text-[#00D2FF]">৳{finance?.pending_payouts?.toFixed(2) || '0.00'}</p>
                   </div>
                 </div>
                 <ArrowRight className="w-5 h-5 text-zinc-400" />
@@ -150,15 +150,15 @@ const AdminDashboard = () => {
             <div className="grid md:grid-cols-4 gap-6">
               <div className="p-4 bg-zinc-50 rounded-xl">
                 <p className="text-sm text-zinc-500">Total Revenue</p>
-                <p className="text-2xl font-bold text-zinc-900">${finance?.total_revenue?.toFixed(2) || '0.00'}</p>
+                <p className="text-2xl font-bold text-zinc-900">৳{finance?.total_revenue?.toFixed(2) || '0.00'}</p>
               </div>
               <div className="p-4 bg-zinc-50 rounded-xl">
                 <p className="text-sm text-zinc-500">Platform Profit</p>
-                <p className="text-2xl font-bold text-[#10B981]">${finance?.platform_profit?.toFixed(2) || '0.00'}</p>
+                <p className="text-2xl font-bold text-[#10B981]">৳{finance?.platform_profit?.toFixed(2) || '0.00'}</p>
               </div>
               <div className="p-4 bg-zinc-50 rounded-xl">
                 <p className="text-sm text-zinc-500">Paid to Influencers</p>
-                <p className="text-2xl font-bold text-zinc-900">${finance?.total_paid_to_influencers?.toFixed(2) || '0.00'}</p>
+                <p className="text-2xl font-bold text-zinc-900">৳{finance?.total_paid_to_influencers?.toFixed(2) || '0.00'}</p>
               </div>
               <div className="p-4 bg-zinc-50 rounded-xl">
                 <p className="text-sm text-zinc-500">Service Fee</p>

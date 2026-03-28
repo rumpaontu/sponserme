@@ -185,7 +185,7 @@ const InfluencerPublicProfile = () => {
           <Card className="border-zinc-200">
             <CardContent className="p-6 text-center">
               <TrendingUp className="w-8 h-8 text-[#F59E0B] mx-auto mb-2" />
-              <p className="text-3xl font-bold text-zinc-900">${profile.stats.total_earned.toFixed(0)}</p>
+              <p className="text-3xl font-bold text-zinc-900">৳{profile.stats.total_earned.toFixed(0)}</p>
               <p className="text-sm text-zinc-500">Total Earned</p>
             </CardContent>
           </Card>

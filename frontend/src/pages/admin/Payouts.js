@@ -118,7 +118,7 @@ const AdminPayouts = () => {
                       </div>
                     </div>
                     <div className="flex items-center gap-4">
-                      <span className="text-2xl font-bold text-zinc-900">${w.amount.toFixed(2)}</span>
+                      <span className="text-2xl font-bold text-zinc-900">৳{w.amount.toFixed(2)}</span>
                       <div className="flex gap-2">
                         <Button
                           size="sm"
@@ -183,7 +183,7 @@ const AdminPayouts = () => {
                     </div>
                     <div className="flex items-center gap-4">
                       <div className="text-right">
-                        <span className="text-lg font-bold text-zinc-900">${w.amount.toFixed(2)}</span>
+                        <span className="text-lg font-bold text-zinc-900">৳{w.amount.toFixed(2)}</span>
                         <p className="text-xs text-zinc-400">
                           {w.processed_at ? new Date(w.processed_at).toLocaleDateString() : ''}
                         </p>

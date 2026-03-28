@@ -65,14 +65,14 @@ const InfluencerDashboard = () => {
   const stats = [
     { 
       label: 'Wallet Balance', 
-      value: `$${wallet?.balance?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.balance?.toFixed(2) || '0.00'}`, 
       icon: Wallet,
       color: 'text-[#10B981]',
       bg: 'bg-[#10B981]/10'
     },
     { 
       label: 'Total Earned', 
-      value: `$${wallet?.total_earned?.toFixed(2) || '0.00'}`, 
+      value: `৳${wallet?.total_earned?.toFixed(2) || '0.00'}`, 
       icon: TrendingUp,
       color: 'text-[#6C63FF]',
       bg: 'bg-[#6C63FF]/10'
@@ -241,7 +241,7 @@ const InfluencerDashboard = () => {
                     <h4 className="font-semibold text-zinc-900">{task.title}</h4>
                     <p className="text-sm text-zinc-500 mt-1 line-clamp-2">{task.description}</p>
                     <div className="flex items-center justify-between mt-3">
-                      <Badge variant="outline">{task.payment_model === 'fixed' ? `$${task.fixed_pay_amount}` : `${task.commission_percentage}% Commission`}</Badge>
+                      <Badge variant="outline">{task.payment_model === 'fixed' ? `৳${task.fixed_pay_amount}` : `${task.commission_percentage}% Commission`}</Badge>
                       <span className="text-xs text-zinc-400">{task.slots_available - task.slots_filled} slots</span>
                     </div>
                   </div>

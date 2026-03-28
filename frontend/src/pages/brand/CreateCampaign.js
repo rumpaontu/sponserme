@@ -322,7 +322,7 @@ const CreateCampaign = () => {
               {/* Payment Amount */}
               {formData.payment_model === 'fixed' ? (
                 <div>
-                  <Label>Amount per Post ($) *</Label>
+                  <Label>Amount per Post (৳) *</Label>
                   <Input
                     type="number"
                     value={formData.fixed_pay_amount}

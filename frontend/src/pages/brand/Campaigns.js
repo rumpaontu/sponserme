@@ -91,7 +91,7 @@ const BrandCampaigns = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        toast.success(`Submission approved! $${data.amount_paid?.toFixed(2)} paid to influencer.`);
+        toast.success(`Submission approved! ৳${data.amount_paid?.toFixed(2)} paid to influencer.`);
         fetchSubmissions(selectedCampaign.campaign_id);
       }
     } catch (err) {
@@ -185,7 +185,7 @@ const BrandCampaigns = () => {
                       <DollarSign className="w-4 h-4 text-zinc-400" />
                       <span className="text-sm text-zinc-700">
                         {campaign.payment_model === 'fixed' 
-                          ? `$${campaign.fixed_pay_amount}` 
+                          ? `৳${campaign.fixed_pay_amount}` 
                           : `${campaign.commission_percentage}%`}
                       </span>
                     </div>
@@ -195,7 +195,7 @@ const BrandCampaigns = () => {
                   <div className="mt-3">
                     <div className="flex justify-between text-xs text-zinc-500 mb-1">
                       <span>Budget Used</span>
-                      <span>${(campaign.total_budget - campaign.remaining_budget).toFixed(2)} / ${campaign.total_budget.toFixed(2)}</span>
+                      <span>৳{(campaign.total_budget - campaign.remaining_budget).toFixed(2)} / ৳{campaign.total_budget.toFixed(2)}</span>
                     </div>
                     <div className="h-2 bg-zinc-100 rounded-full overflow-hidden">
                       <div 
