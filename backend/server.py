@@ -57,6 +57,7 @@ class UserCreate(BaseModel):
     password: str
     name: str
     role: Literal["influencer", "brand"] = "influencer"
+    referral_code: Optional[str] = None  # Code of person who referred them
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -69,6 +70,8 @@ class User(BaseModel):
     name: str
     role: str
     picture: Optional[str] = None
+    referral_code: Optional[str] = None  # This user's referral code
+    referred_by: Optional[str] = None  # user_id of referrer
     created_at: datetime
 
 class InfluencerProfile(BaseModel):
@@ -175,6 +178,50 @@ class Wallet(BaseModel):
     total_earned: float = 0
     total_withdrawn: float = 0
     pending_withdrawal: float = 0
+    referral_earnings: float = 0  # Earnings from referrals
+
+class BrandWallet(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    balance: float = 0
+    total_deposited: float = 0
+    total_spent: float = 0
+    locked_in_campaigns: float = 0
+
+class AdminWallet(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    wallet_id: str = "admin_wallet"
+    balance: float = 0
+    total_from_brands: float = 0  # Fees from campaign creation
+    total_from_influencers: float = 0  # Fees from influencer earnings
+
+class ReferralBonus(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    bonus_id: str
+    referrer_id: str  # Who gets the bonus
+    referred_id: str  # Who was referred
+    bonus_type: Literal["brand_campaign", "influencer_earning"]
+    source_amount: float  # Original amount that triggered bonus
+    bonus_percentage: float  # 1% or 2%
+    bonus_amount: float
+    created_at: datetime
+
+class DepositRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    deposit_id: str
+    user_id: str
+    user_name: str
+    amount: float
+    payment_method: Literal["bkash", "nagad", "rocket"]
+    transaction_id: str  # User provides their transaction ID
+    status: Literal["pending", "approved", "rejected"] = "pending"
+    requested_at: datetime
+    processed_at: Optional[datetime] = None
+
+class DepositCreate(BaseModel):
+    amount: float
+    payment_method: Literal["bkash", "nagad", "rocket"]
+    transaction_id: str
 
 class WithdrawalRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -199,7 +246,7 @@ class Notification(BaseModel):
     user_id: str
     title: str
     message: str
-    type: Literal["task_match", "submission_status", "payout", "general"]
+    type: Literal["task_match", "submission_status", "payout", "general", "deposit"]
     is_read: bool = False
     created_at: datetime
 
@@ -207,7 +254,10 @@ class PlatformSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
     settings_id: str = "global_settings"
     influencer_fee_percentage: float = 10.0  # Fee deducted from influencer earnings
-    brand_fee_percentage: float = 5.0  # Fee charged to brand on top of budget
+    brand_fee_percentage: float = 10.0  # Fee charged to brand on campaign creation
+    bkash_number: str = "01XXXXXXXXX"
+    nagad_number: str = "01XXXXXXXXX"
+    rocket_number: str = "01XXXXXXXXX"
     updated_at: datetime
 
 class VerificationAction(BaseModel):
@@ -296,7 +346,15 @@ async def register(data: UserCreate):
         raise HTTPException(status_code=400, detail="Email already registered")
     
     user_id = f"user_{uuid.uuid4().hex[:12]}"
+    referral_code = f"REF{uuid.uuid4().hex[:8].upper()}"
     hashed_pw = hash_password(data.password)
+    
+    # Check if referral code is valid
+    referred_by = None
+    if data.referral_code:
+        referrer = await db.users.find_one({"referral_code": data.referral_code}, {"_id": 0})
+        if referrer:
+            referred_by = referrer["user_id"]
     
     user_doc = {
         "user_id": user_id,
@@ -305,6 +363,8 @@ async def register(data: UserCreate):
         "role": data.role,
         "password_hash": hashed_pw,
         "picture": None,
+        "referral_code": referral_code,
+        "referred_by": referred_by,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user_doc)
@@ -324,13 +384,16 @@ async def register(data: UserCreate):
             "company_name": data.name
         }
         await db.brand_profiles.insert_one(profile)
+        # Create brand wallet
+        brand_wallet = {"user_id": user_id, "balance": 0, "total_deposited": 0, "total_spent": 0, "locked_in_campaigns": 0}
+        await db.brand_wallets.insert_one(brand_wallet)
     
-    # Create wallet
-    wallet = {"user_id": user_id, "balance": 0, "total_earned": 0, "total_withdrawn": 0, "pending_withdrawal": 0}
+    # Create influencer wallet (for all users)
+    wallet = {"user_id": user_id, "balance": 0, "total_earned": 0, "total_withdrawn": 0, "pending_withdrawal": 0, "referral_earnings": 0}
     await db.wallets.insert_one(wallet)
     
     token = create_token(user_id, data.role)
-    return {"token": token, "user": {"user_id": user_id, "email": data.email, "name": data.name, "role": data.role}}
+    return {"token": token, "user": {"user_id": user_id, "email": data.email, "name": data.name, "role": data.role, "referral_code": referral_code}}
 
 @api_router.post("/auth/login")
 async def login(data: UserLogin):
@@ -596,6 +659,26 @@ async def create_campaign(data: CampaignCreate, request: Request):
     user = await require_role(request, ["brand"])
     brand_profile = await db.brand_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
     
+    # Get platform settings for brand fee
+    settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+    brand_fee = settings.get("brand_fee_percentage", 10) if settings else 10
+    
+    # Calculate total required (campaign budget + admin fee)
+    admin_fee_amount = data.total_budget * (brand_fee / 100)
+    total_required = data.total_budget + admin_fee_amount
+    
+    # Check brand wallet balance
+    brand_wallet = await db.brand_wallets.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not brand_wallet:
+        brand_wallet = {"user_id": user["user_id"], "balance": 0, "total_deposited": 0, "total_spent": 0, "locked_in_campaigns": 0}
+        await db.brand_wallets.insert_one(brand_wallet)
+    
+    if brand_wallet.get("balance", 0) < total_required:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Insufficient balance. Required: {total_required:.2f} (Budget: {data.total_budget:.2f} + {brand_fee}% Fee: {admin_fee_amount:.2f}). Your balance: {brand_wallet.get('balance', 0):.2f}"
+        )
+    
     campaign_id = f"camp_{uuid.uuid4().hex[:12]}"
     campaign = {
         "campaign_id": campaign_id,
@@ -603,7 +686,7 @@ async def create_campaign(data: CampaignCreate, request: Request):
         "brand_name": brand_profile.get("company_name", user["name"]) if brand_profile else user["name"],
         "title": data.title,
         "description": data.description,
-        "brand_logo_url": data.brand_logo_url,
+        "brand_logo_url": brand_profile.get("logo_url") if brand_profile else data.brand_logo_url,
         "platforms": data.platforms,
         "min_follower_tier": data.min_follower_tier,
         "payment_model": data.payment_model,
@@ -611,6 +694,7 @@ async def create_campaign(data: CampaignCreate, request: Request):
         "commission_percentage": data.commission_percentage,
         "total_budget": data.total_budget,
         "remaining_budget": data.total_budget,
+        "admin_fee_paid": admin_fee_amount,
         "slots_available": data.slots_available,
         "slots_filled": 0,
         "deadline": data.deadline.isoformat() if data.deadline else None,
@@ -620,10 +704,36 @@ async def create_campaign(data: CampaignCreate, request: Request):
     }
     await db.campaigns.insert_one(campaign)
     
+    # Deduct from brand wallet (budget locked + fee taken)
+    await db.brand_wallets.update_one(
+        {"user_id": user["user_id"]},
+        {"$inc": {
+            "balance": -total_required,
+            "locked_in_campaigns": data.total_budget,
+            "total_spent": admin_fee_amount
+        }}
+    )
+    
+    # Add admin fee to admin wallet
+    await db.admin_wallet.update_one(
+        {"wallet_id": "admin_wallet"},
+        {"$inc": {"balance": admin_fee_amount, "total_from_brands": admin_fee_amount}},
+        upsert=True
+    )
+    
+    # Process referral bonus for brand (2% of campaign budget)
+    await process_referral_bonus(user["user_id"], data.total_budget, "brand_campaign")
+    
     # Notify matching influencers
     await notify_matching_influencers(campaign)
     
-    return {"campaign_id": campaign_id, "message": "Campaign created"}
+    return {
+        "campaign_id": campaign_id, 
+        "message": "Campaign created",
+        "budget": data.total_budget,
+        "admin_fee": admin_fee_amount,
+        "total_charged": total_required
+    }
 
 @api_router.get("/brand/campaigns")
 async def get_brand_campaigns(request: Request):
@@ -648,43 +758,74 @@ async def approve_submission(submission_id: str, request: Request):
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
     
+    if submission.get("status") == "approved":
+        raise HTTPException(status_code=400, detail="Submission already approved")
+    
     campaign = await db.campaigns.find_one({"campaign_id": submission["campaign_id"], "brand_id": user["user_id"]}, {"_id": 0})
     if not campaign:
         raise HTTPException(status_code=403, detail="Not authorized")
     
-    # Get platform settings for dual fee system
+    # Get platform settings for influencer fee
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
     influencer_fee = settings.get("influencer_fee_percentage", 10) if settings else 10
     
     amount = campaign.get("fixed_pay_amount", 0)
-    influencer_amount = amount * (1 - influencer_fee / 100)
+    admin_cut = amount * (influencer_fee / 100)
+    influencer_amount = amount - admin_cut
     
+    # Check if campaign has remaining budget
+    if campaign.get("remaining_budget", 0) < amount:
+        raise HTTPException(status_code=400, detail="Campaign budget exhausted")
+    
+    # Update submission status
     await db.submissions.update_one(
         {"submission_id": submission_id},
         {"$set": {"status": "approved", "amount_earned": influencer_amount}}
     )
     
-    # Update influencer wallet
+    # Update influencer wallet (credit)
     await db.wallets.update_one(
         {"user_id": submission["influencer_id"]},
-        {"$inc": {"balance": influencer_amount, "total_earned": influencer_amount}}
+        {"$inc": {"balance": influencer_amount, "total_earned": influencer_amount}},
+        upsert=True
     )
     
-    # Update campaign budget
+    # Update campaign remaining budget
     await db.campaigns.update_one(
         {"campaign_id": submission["campaign_id"]},
         {"$inc": {"remaining_budget": -amount}}
     )
     
-    # Create notification
+    # Release locked amount from brand wallet
+    await db.brand_wallets.update_one(
+        {"user_id": campaign["brand_id"]},
+        {"$inc": {"locked_in_campaigns": -amount}}
+    )
+    
+    # Add influencer fee to admin wallet
+    await db.admin_wallet.update_one(
+        {"wallet_id": "admin_wallet"},
+        {"$inc": {"balance": admin_cut, "total_from_influencers": admin_cut}},
+        upsert=True
+    )
+    
+    # Process referral bonus for influencer (1% of earnings)
+    await process_referral_bonus(submission["influencer_id"], influencer_amount, "influencer_earning")
+    
+    # Create notification for influencer
     await create_notification(
         submission["influencer_id"],
         "Submission Approved!",
-        f"Your submission for '{campaign['title']}' was approved. ${influencer_amount:.2f} added to wallet.",
+        f"Your submission for '{campaign['title']}' was approved. ৳{influencer_amount:.2f} added to wallet.",
         "submission_status"
     )
     
-    return {"message": "Submission approved", "amount_paid": influencer_amount, "fee_deducted": amount - influencer_amount}
+    return {
+        "message": "Submission approved", 
+        "gross_amount": amount,
+        "influencer_received": influencer_amount, 
+        "admin_fee": admin_cut
+    }
 
 # ======================== WALLET ROUTES ========================
 
@@ -696,6 +837,53 @@ async def get_wallet(request: Request):
         wallet = {"user_id": user["user_id"], "balance": 0, "total_earned": 0, "total_withdrawn": 0, "pending_withdrawal": 0}
         await db.wallets.insert_one(wallet)
     return wallet
+
+@api_router.get("/brand/wallet")
+async def get_brand_wallet(request: Request):
+    user = await require_role(request, ["brand"])
+    wallet = await db.brand_wallets.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not wallet:
+        wallet = {"user_id": user["user_id"], "balance": 0, "total_deposited": 0, "total_spent": 0, "locked_in_campaigns": 0}
+        await db.brand_wallets.insert_one(wallet)
+    
+    # Get payment info for deposits
+    settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+    wallet["payment_info"] = {
+        "bkash_number": settings.get("bkash_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "nagad_number": settings.get("nagad_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "rocket_number": settings.get("rocket_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "brand_fee_percentage": settings.get("brand_fee_percentage", 10) if settings else 10
+    }
+    return wallet
+
+@api_router.post("/brand/deposit")
+async def request_deposit(data: DepositCreate, request: Request):
+    user = await require_role(request, ["brand"])
+    
+    if data.amount <= 0:
+        raise HTTPException(status_code=400, detail="Invalid amount")
+    
+    deposit_id = f"dep_{uuid.uuid4().hex[:12]}"
+    deposit = {
+        "deposit_id": deposit_id,
+        "user_id": user["user_id"],
+        "user_name": user["name"],
+        "amount": data.amount,
+        "payment_method": data.payment_method,
+        "transaction_id": data.transaction_id,
+        "status": "pending",
+        "requested_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": None
+    }
+    await db.deposits.insert_one(deposit)
+    
+    return {"deposit_id": deposit_id, "status": "pending", "message": "Deposit request submitted. Admin will verify and approve."}
+
+@api_router.get("/brand/deposits")
+async def get_my_deposits(request: Request):
+    user = await require_role(request, ["brand"])
+    deposits = await db.deposits.find({"user_id": user["user_id"]}, {"_id": 0}).sort("requested_at", -1).to_list(100)
+    return deposits
 
 @api_router.post("/wallet/withdraw")
 async def request_withdrawal(data: WithdrawalCreate, request: Request):
@@ -841,36 +1029,39 @@ async def get_finance_dashboard(request: Request):
     # Get platform settings
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
     influencer_fee = settings.get("influencer_fee_percentage", 10) if settings else 10
-    brand_fee = settings.get("brand_fee_percentage", 5) if settings else 5
+    brand_fee = settings.get("brand_fee_percentage", 10) if settings else 10
+    
+    # Get admin wallet
+    admin_wallet = await db.admin_wallet.find_one({"wallet_id": "admin_wallet"}, {"_id": 0})
+    if not admin_wallet:
+        admin_wallet = {"balance": 0, "total_from_brands": 0, "total_from_influencers": 0}
     
     # Calculate totals
     submissions = await db.submissions.find({"status": "approved"}, {"_id": 0}).to_list(1000)
     total_paid_to_influencers = sum(s.get("amount_earned", 0) for s in submissions)
     
-    # Calculate fees collected
     campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(1000)
     total_brand_budget = sum(c.get("total_budget", 0) for c in campaigns)
-    brand_fees_collected = total_brand_budget * (brand_fee / 100)
-    
-    # Influencer fees (based on gross amounts before deduction)
-    gross_influencer_earnings = total_paid_to_influencers / (1 - influencer_fee/100) if influencer_fee < 100 else 0
-    influencer_fees_collected = gross_influencer_earnings - total_paid_to_influencers
-    
-    total_platform_profit = influencer_fees_collected + brand_fees_collected
     
     pending_withdrawals = await db.withdrawals.find({"status": "pending"}, {"_id": 0}).to_list(100)
     pending_amount = sum(w.get("amount", 0) for w in pending_withdrawals)
     
+    pending_deposits = await db.deposits.find({"status": "pending"}, {"_id": 0}).to_list(100)
+    pending_deposit_amount = sum(d.get("amount", 0) for d in pending_deposits)
+    
     return {
-        "total_revenue": total_paid_to_influencers + total_platform_profit,
-        "platform_profit": total_platform_profit,
-        "influencer_fees_collected": influencer_fees_collected,
-        "brand_fees_collected": brand_fees_collected,
+        "admin_balance": admin_wallet.get("balance", 0),
+        "total_from_brands": admin_wallet.get("total_from_brands", 0),
+        "total_from_influencers": admin_wallet.get("total_from_influencers", 0),
         "total_paid_to_influencers": total_paid_to_influencers,
         "total_brand_budget": total_brand_budget,
         "pending_payouts": pending_amount,
+        "pending_deposits": pending_deposit_amount,
         "influencer_fee_percentage": influencer_fee,
-        "brand_fee_percentage": brand_fee
+        "brand_fee_percentage": brand_fee,
+        "bkash_number": settings.get("bkash_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "nagad_number": settings.get("nagad_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
+        "rocket_number": settings.get("rocket_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX"
     }
 
 @api_router.put("/admin/settings/fees")
@@ -878,7 +1069,7 @@ async def update_platform_fees(request: Request):
     user = await require_role(request, ["admin"])
     body = await request.json()
     influencer_fee = body.get("influencer_fee_percentage", 10)
-    brand_fee = body.get("brand_fee_percentage", 5)
+    brand_fee = body.get("brand_fee_percentage", 10)
     
     await db.platform_settings.update_one(
         {"settings_id": "global_settings"},
@@ -894,6 +1085,81 @@ async def update_platform_fees(request: Request):
         "influencer_fee_percentage": influencer_fee,
         "brand_fee_percentage": brand_fee
     }
+
+@api_router.put("/admin/settings/payment-info")
+async def update_payment_info(request: Request):
+    user = await require_role(request, ["admin"])
+    body = await request.json()
+    
+    update_data = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if "bkash_number" in body:
+        update_data["bkash_number"] = body["bkash_number"]
+    if "nagad_number" in body:
+        update_data["nagad_number"] = body["nagad_number"]
+    if "rocket_number" in body:
+        update_data["rocket_number"] = body["rocket_number"]
+    
+    await db.platform_settings.update_one(
+        {"settings_id": "global_settings"},
+        {"$set": update_data},
+        upsert=True
+    )
+    return {"message": "Payment info updated"}
+
+@api_router.get("/admin/deposits")
+async def get_all_deposits(request: Request):
+    user = await require_role(request, ["admin"])
+    deposits = await db.deposits.find({}, {"_id": 0}).sort("requested_at", -1).to_list(100)
+    return deposits
+
+@api_router.post("/admin/deposits/{deposit_id}/process")
+async def process_deposit(deposit_id: str, request: Request):
+    user = await require_role(request, ["admin"])
+    body = await request.json()
+    action = body.get("action", "approved")
+    
+    deposit = await db.deposits.find_one({"deposit_id": deposit_id}, {"_id": 0})
+    if not deposit:
+        raise HTTPException(status_code=404, detail="Deposit not found")
+    
+    if deposit.get("status") != "pending":
+        raise HTTPException(status_code=400, detail="Deposit already processed")
+    
+    if action == "approved":
+        # Update deposit status
+        await db.deposits.update_one(
+            {"deposit_id": deposit_id},
+            {"$set": {"status": "approved", "processed_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        # Add to brand wallet
+        await db.brand_wallets.update_one(
+            {"user_id": deposit["user_id"]},
+            {"$inc": {"balance": deposit["amount"], "total_deposited": deposit["amount"]}},
+            upsert=True
+        )
+        
+        # Notify brand
+        await create_notification(
+            deposit["user_id"],
+            "Deposit Approved!",
+            f"৳{deposit['amount']:.2f} has been added to your wallet.",
+            "deposit"
+        )
+    else:
+        await db.deposits.update_one(
+            {"deposit_id": deposit_id},
+            {"$set": {"status": "rejected", "processed_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await create_notification(
+            deposit["user_id"],
+            "Deposit Rejected",
+            f"Your deposit of ৳{deposit['amount']:.2f} was rejected. Please contact support.",
+            "deposit"
+        )
+    
+    return {"message": f"Deposit {action}"}
 
 # Keep old endpoint for compatibility
 @api_router.put("/admin/settings/service-fee")
@@ -1009,6 +1275,142 @@ async def track_link(submission_id: str):
     )
     return {"tracked": True}
 
+# ======================== PUBLIC PROFILE ROUTES ========================
+
+@api_router.get("/profile/brand/{user_id}")
+async def get_brand_public_profile(user_id: str, request: Request):
+    """Get public brand profile for influencers to view"""
+    await get_current_user(request)  # Must be logged in
+    
+    user = await db.users.find_one({"user_id": user_id, "role": "brand"}, {"_id": 0, "password_hash": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    
+    profile = await db.brand_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    campaigns = await db.campaigns.find({"brand_id": user_id}, {"_id": 0}).to_list(100)
+    
+    total_campaigns = len(campaigns)
+    active_campaigns = len([c for c in campaigns if c.get("status") == "active"])
+    completed_campaigns = len([c for c in campaigns if c.get("status") == "completed"])
+    total_budget_spent = sum(c.get("total_budget", 0) - c.get("remaining_budget", 0) for c in campaigns)
+    total_slots_filled = sum(c.get("slots_filled", 0) for c in campaigns)
+    
+    # Get approved submissions count for this brand's campaigns
+    campaign_ids = [c["campaign_id"] for c in campaigns]
+    approved_submissions = await db.submissions.count_documents({
+        "campaign_id": {"$in": campaign_ids},
+        "status": "approved"
+    })
+    
+    return {
+        "user_id": user_id,
+        "name": user.get("name"),
+        "company_name": profile.get("company_name") if profile else None,
+        "brand_tagline": profile.get("brand_tagline") if profile else None,
+        "profile_picture": profile.get("profile_picture") if profile else None,
+        "logo_url": profile.get("logo_url") if profile else None,
+        "website": profile.get("website") if profile else None,
+        "description": profile.get("description") if profile else None,
+        "member_since": user.get("created_at"),
+        "stats": {
+            "total_campaigns": total_campaigns,
+            "active_campaigns": active_campaigns,
+            "completed_campaigns": completed_campaigns,
+            "total_budget_spent": total_budget_spent,
+            "total_influencers_hired": total_slots_filled,
+            "approved_submissions": approved_submissions
+        }
+    }
+
+@api_router.get("/profile/influencer/{user_id}")
+async def get_influencer_public_profile(user_id: str, request: Request):
+    """Get public influencer profile for brands to view"""
+    await get_current_user(request)  # Must be logged in
+    
+    user = await db.users.find_one({"user_id": user_id, "role": "influencer"}, {"_id": 0, "password_hash": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Influencer not found")
+    
+    profile = await db.influencer_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    submissions = await db.submissions.find({"influencer_id": user_id}, {"_id": 0}).to_list(100)
+    
+    total_submissions = len(submissions)
+    approved_submissions = len([s for s in submissions if s.get("status") == "approved"])
+    pending_submissions = len([s for s in submissions if s.get("status") == "pending"])
+    total_earned = sum(s.get("amount_earned", 0) for s in submissions if s.get("status") == "approved")
+    
+    success_rate = (approved_submissions / total_submissions * 100) if total_submissions > 0 else 0
+    
+    return {
+        "user_id": user_id,
+        "name": user.get("name"),
+        "display_name": profile.get("display_name") if profile else None,
+        "profile_picture": profile.get("profile_picture") if profile else user.get("picture"),
+        "bio": profile.get("bio") if profile else None,
+        "verification_status": profile.get("verification_status") if profile else "pending",
+        "follower_tier": profile.get("follower_tier") if profile else None,
+        "verified_platforms": profile.get("verified_platforms") if profile else [],
+        "social_links": {
+            "facebook": profile.get("facebook_url") if profile else None,
+            "instagram": profile.get("instagram_url") if profile else None,
+            "tiktok": profile.get("tiktok_url") if profile else None,
+            "youtube": profile.get("youtube_url") if profile else None
+        },
+        "member_since": user.get("created_at"),
+        "stats": {
+            "total_tasks_completed": approved_submissions,
+            "total_submissions": total_submissions,
+            "pending_submissions": pending_submissions,
+            "success_rate": round(success_rate, 1),
+            "total_earned": total_earned
+        }
+    }
+
+# ======================== REFERRAL ROUTES ========================
+
+@api_router.get("/referral/stats")
+async def get_referral_stats(request: Request):
+    """Get referral statistics for current user"""
+    user = await get_current_user(request)
+    
+    # Get users referred by this user
+    referred_users = await db.users.find(
+        {"referred_by": user["user_id"]}, 
+        {"_id": 0, "password_hash": 0}
+    ).to_list(100)
+    
+    referred_influencers = [u for u in referred_users if u.get("role") == "influencer"]
+    referred_brands = [u for u in referred_users if u.get("role") == "brand"]
+    
+    # Get referral bonuses
+    bonuses = await db.referral_bonuses.find(
+        {"referrer_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    total_bonus_earned = sum(b.get("bonus_amount", 0) for b in bonuses)
+    
+    # Get wallet for referral earnings
+    wallet = await db.wallets.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    
+    return {
+        "referral_code": user.get("referral_code"),
+        "total_referrals": len(referred_users),
+        "referred_influencers": len(referred_influencers),
+        "referred_brands": len(referred_brands),
+        "total_bonus_earned": total_bonus_earned,
+        "referral_earnings_balance": wallet.get("referral_earnings", 0) if wallet else 0,
+        "recent_bonuses": bonuses[:10],
+        "referred_users": [
+            {
+                "user_id": u["user_id"],
+                "name": u["name"],
+                "role": u["role"],
+                "joined": u.get("created_at")
+            } for u in referred_users[:20]
+        ]
+    }
+
 # ======================== AI VERIFICATION ========================
 
 async def verify_screenshot_ai(submission_id: str, screenshot_base64: str, campaign: dict):
@@ -1097,6 +1499,54 @@ async def create_notification(user_id: str, title: str, message: str, notif_type
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.notifications.insert_one(notification)
+
+async def process_referral_bonus(user_id: str, amount: float, bonus_type: str):
+    """Process referral bonus when a user earns money or creates campaign"""
+    # Find if this user was referred by someone
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user or not user.get("referred_by"):
+        return
+    
+    referrer_id = user["referred_by"]
+    referrer = await db.users.find_one({"user_id": referrer_id}, {"_id": 0})
+    if not referrer:
+        return
+    
+    # Calculate bonus: 2% for brand campaigns, 1% for influencer earnings
+    bonus_percentage = 2.0 if bonus_type == "brand_campaign" else 1.0
+    bonus_amount = amount * (bonus_percentage / 100)
+    
+    if bonus_amount <= 0:
+        return
+    
+    # Create bonus record
+    bonus = {
+        "bonus_id": f"bonus_{uuid.uuid4().hex[:12]}",
+        "referrer_id": referrer_id,
+        "referred_id": user_id,
+        "bonus_type": bonus_type,
+        "source_amount": amount,
+        "bonus_percentage": bonus_percentage,
+        "bonus_amount": bonus_amount,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.referral_bonuses.insert_one(bonus)
+    
+    # Add to referrer's wallet
+    await db.wallets.update_one(
+        {"user_id": referrer_id},
+        {"$inc": {"balance": bonus_amount, "referral_earnings": bonus_amount}},
+        upsert=True
+    )
+    
+    # Notify referrer
+    referred_name = user.get("name", "Someone you referred")
+    await create_notification(
+        referrer_id,
+        "Referral Bonus!",
+        f"You earned ৳{bonus_amount:.2f} ({bonus_percentage}%) from {referred_name}'s activity!",
+        "payout"
+    )
 
 async def notify_matching_influencers(campaign: dict):
     """Notify influencers that match campaign criteria"""

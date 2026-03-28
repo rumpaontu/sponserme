@@ -230,7 +230,14 @@ const BrandCampaigns = () => {
                             {submissions.map((sub) => (
                               <div key={sub.submission_id} className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl">
                                 <div>
-                                  <p className="font-medium text-zinc-900">{sub.influencer_name}</p>
+                                  <Link 
+                                    to={`/profile/influencer/${sub.influencer_id}`}
+                                    className="font-medium text-[#6C63FF] hover:underline inline-flex items-center gap-1"
+                                    data-testid={`influencer-profile-link-${sub.submission_id}`}
+                                  >
+                                    {sub.influencer_name}
+                                    <Eye className="w-3 h-3" />
+                                  </Link>
                                   <p className="text-sm text-zinc-500">
                                     {new Date(sub.submitted_at).toLocaleDateString()}
                                   </p>

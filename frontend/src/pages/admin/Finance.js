@@ -4,40 +4,65 @@ import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { 
   DollarSign, 
   TrendingUp, 
-  Percent,
   Wallet,
   Save,
   Users,
-  Building2
+  Building2,
+  Settings,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Smartphone
 } from 'lucide-react';
 
 const AdminFinance = () => {
   const { token, API } = useAuth();
   const [finance, setFinance] = useState(null);
   const [influencerFee, setInfluencerFee] = useState(10);
-  const [brandFee, setBrandFee] = useState(5);
+  const [brandFee, setBrandFee] = useState(10);
+  const [paymentInfo, setPaymentInfo] = useState({
+    bkash_number: '',
+    nagad_number: '',
+    rocket_number: ''
+  });
+  const [deposits, setDeposits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [processing, setProcessing] = useState(null);
 
   useEffect(() => {
-    fetchFinance();
+    fetchData();
   }, []);
 
-  const fetchFinance = async () => {
+  const fetchData = async () => {
     try {
-      const res = await fetch(`${API}/admin/finance`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const headers = { Authorization: `Bearer ${token}` };
+      const [financeRes, depositsRes] = await Promise.all([
+        fetch(`${API}/admin/finance`, { headers }),
+        fetch(`${API}/admin/deposits`, { headers })
+      ]);
+
+      if (financeRes.ok) {
+        const data = await financeRes.json();
         setFinance(data);
         setInfluencerFee(data.influencer_fee_percentage || 10);
-        setBrandFee(data.brand_fee_percentage || 5);
+        setBrandFee(data.brand_fee_percentage || 10);
+        setPaymentInfo({
+          bkash_number: data.bkash_number || '',
+          nagad_number: data.nagad_number || '',
+          rocket_number: data.rocket_number || ''
+        });
       }
+      if (depositsRes.ok) setDeposits(await depositsRes.json());
     } catch (err) {
       console.error('Failed to fetch finance:', err);
     } finally {
@@ -61,13 +86,59 @@ const AdminFinance = () => {
       });
 
       if (res.ok) {
-        toast.success('Platform fees updated successfully!');
-        fetchFinance();
+        toast.success('Platform fees updated!');
+        fetchData();
       }
     } catch (err) {
       toast.error('Failed to update fees');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSavePaymentInfo = async () => {
+    setSavingPayment(true);
+    try {
+      const res = await fetch(`${API}/admin/settings/payment-info`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(paymentInfo)
+      });
+
+      if (res.ok) {
+        toast.success('Payment numbers updated!');
+        fetchData();
+      }
+    } catch (err) {
+      toast.error('Failed to update payment info');
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  const handleProcessDeposit = async (depositId, action) => {
+    setProcessing(depositId);
+    try {
+      const res = await fetch(`${API}/admin/deposits/${depositId}/process`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ action })
+      });
+
+      if (res.ok) {
+        toast.success(action === 'approved' ? 'Deposit approved!' : 'Deposit rejected');
+        fetchData();
+      }
+    } catch (err) {
+      toast.error('Failed to process deposit');
+    } finally {
+      setProcessing(null);
     }
   };
 
@@ -81,37 +152,7 @@ const AdminFinance = () => {
     );
   }
 
-  const statCards = [
-    { 
-      label: 'Total Revenue', 
-      value: `$${finance?.total_revenue?.toFixed(2) || '0.00'}`, 
-      icon: DollarSign,
-      color: 'text-[#6C63FF]',
-      bg: 'bg-[#6C63FF]/10'
-    },
-    { 
-      label: 'Platform Profit', 
-      value: `$${finance?.platform_profit?.toFixed(2) || '0.00'}`, 
-      icon: TrendingUp,
-      color: 'text-[#10B981]',
-      bg: 'bg-[#10B981]/10'
-    },
-    { 
-      label: 'Paid to Influencers', 
-      value: `$${finance?.total_paid_to_influencers?.toFixed(2) || '0.00'}`, 
-      icon: Wallet,
-      color: 'text-[#00D2FF]',
-      bg: 'bg-[#00D2FF]/10'
-    },
-    { 
-      label: 'Pending Payouts', 
-      value: `$${finance?.pending_payouts?.toFixed(2) || '0.00'}`, 
-      icon: DollarSign,
-      color: 'text-[#F59E0B]',
-      bg: 'bg-[#F59E0B]/10'
-    }
-  ];
-
+  const pendingDeposits = deposits.filter(d => d.status === 'pending');
   const hasChanges = influencerFee !== finance?.influencer_fee_percentage || brandFee !== finance?.brand_fee_percentage;
 
   return (
@@ -121,219 +162,280 @@ const AdminFinance = () => {
           <h1 className="text-2xl md:text-3xl font-bold text-zinc-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
             Finance Dashboard
           </h1>
-          <p className="text-zinc-500 mt-1">Monitor revenue and manage platform fees.</p>
+          <p className="text-zinc-500 mt-1">Manage revenue, fees, and deposits.</p>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((stat, i) => (
-            <Card key={i} className="border-zinc-200">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-zinc-500">{stat.label}</p>
-                    <p className="text-2xl font-bold text-zinc-900 mt-1">{stat.value}</p>
-                  </div>
-                  <div className={`w-12 h-12 rounded-xl ${stat.bg} flex items-center justify-center`}>
-                    <stat.icon className={`w-6 h-6 ${stat.color}`} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* Dual Fee Control Section */}
-        <div className="grid lg:grid-cols-2 gap-6">
-          {/* Influencer Fee */}
-          <Card className="border-zinc-200 border-l-4 border-l-[#00D2FF]">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#00D2FF]" />
-                Influencer Commission
-              </CardTitle>
-              <p className="text-sm text-zinc-500">Fee deducted from influencer earnings</p>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-6">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-zinc-600">Deduction Rate</p>
-                    <span className="text-3xl font-bold text-[#00D2FF]">{influencerFee}%</span>
-                  </div>
-                  <Slider
-                    value={[influencerFee]}
-                    onValueChange={(value) => setInfluencerFee(value[0])}
-                    max={30}
-                    min={0}
-                    step={1}
-                    className="w-full"
-                    data-testid="influencer-fee-slider"
-                  />
-                  <div className="flex justify-between text-xs text-zinc-400 mt-2">
-                    <span>0%</span>
-                    <span>15%</span>
-                    <span>30%</span>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-[#00D2FF]/10 rounded-xl">
-                  <p className="text-sm text-zinc-700">
-                    <strong>Example:</strong> If an influencer earns $100, they receive <strong>${(100 * (1 - influencerFee/100)).toFixed(2)}</strong> and platform keeps <strong>${(100 * influencerFee/100).toFixed(2)}</strong>
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between py-3 border-t border-zinc-100">
-                  <span className="text-zinc-600">Fees Collected</span>
-                  <span className="text-lg font-bold text-[#00D2FF]">
-                    ${finance?.influencer_fees_collected?.toFixed(2) || '0.00'}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Brand Fee */}
-          <Card className="border-zinc-200 border-l-4 border-l-[#6C63FF]">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-[#6C63FF]" />
-                Brand Service Fee
-              </CardTitle>
-              <p className="text-sm text-zinc-500">Fee charged on top of brand budget</p>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-6">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-zinc-600">Service Charge</p>
-                    <span className="text-3xl font-bold text-[#6C63FF]">{brandFee}%</span>
-                  </div>
-                  <Slider
-                    value={[brandFee]}
-                    onValueChange={(value) => setBrandFee(value[0])}
-                    max={25}
-                    min={0}
-                    step={1}
-                    className="w-full"
-                    data-testid="brand-fee-slider"
-                  />
-                  <div className="flex justify-between text-xs text-zinc-400 mt-2">
-                    <span>0%</span>
-                    <span>12.5%</span>
-                    <span>25%</span>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-[#6C63FF]/10 rounded-xl">
-                  <p className="text-sm text-zinc-700">
-                    <strong>Example:</strong> For a $1000 campaign budget, brand pays <strong>${(1000 * (1 + brandFee/100)).toFixed(2)}</strong> total (including <strong>${(1000 * brandFee/100).toFixed(2)}</strong> service fee)
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between py-3 border-t border-zinc-100">
-                  <span className="text-zinc-600">Fees Collected</span>
-                  <span className="text-lg font-bold text-[#6C63FF]">
-                    ${finance?.brand_fees_collected?.toFixed(2) || '0.00'}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Save Button */}
-        <Card className="border-zinc-200">
+        {/* Admin Balance */}
+        <Card className="border-2 border-[#10B981] bg-gradient-to-r from-[#10B981]/10 to-transparent">
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold text-zinc-900">Combined Platform Revenue</h3>
-                <p className="text-sm text-zinc-500">
-                  Influencer Fee ({influencerFee}%) + Brand Fee ({brandFee}%) = <strong>{influencerFee + brandFee}%</strong> total platform margin
-                </p>
+                <p className="text-sm text-zinc-600">Admin Profit Balance</p>
+                <p className="text-4xl font-bold text-[#10B981]">৳{finance?.admin_balance?.toFixed(2) || '0.00'}</p>
               </div>
-              <Button 
-                onClick={handleSaveFees}
-                disabled={saving || !hasChanges}
-                className="bg-[#6C63FF] hover:bg-[#5952D4]"
-                data-testid="save-fees-btn"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                {saving ? 'Saving...' : 'Save Changes'}
-              </Button>
+              <div className="flex gap-6">
+                <div className="text-right">
+                  <p className="text-xs text-zinc-500">From Brands</p>
+                  <p className="text-lg font-bold text-[#6C63FF]">৳{finance?.total_from_brands?.toFixed(2) || '0.00'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-zinc-500">From Influencers</p>
+                  <p className="text-lg font-bold text-[#00D2FF]">৳{finance?.total_from_influencers?.toFixed(2) || '0.00'}</p>
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Revenue Breakdown */}
-        <Card className="border-zinc-200">
-          <CardHeader>
-            <CardTitle>Revenue Breakdown</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#6C63FF]/10 flex items-center justify-center">
-                    <DollarSign className="w-5 h-5 text-[#6C63FF]" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-zinc-900">Total Brand Budgets</p>
-                    <p className="text-sm text-zinc-500">Campaign investments</p>
-                  </div>
-                </div>
-                <span className="text-xl font-bold text-zinc-900">
-                  ${finance?.total_brand_budget?.toFixed(2) || '0.00'}
-                </span>
-              </div>
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="border-zinc-200">
+            <CardContent className="p-6">
+              <p className="text-sm text-zinc-500">Pending Deposits</p>
+              <p className="text-2xl font-bold text-yellow-600">৳{finance?.pending_deposits?.toFixed(2) || '0.00'}</p>
+            </CardContent>
+          </Card>
+          <Card className="border-zinc-200">
+            <CardContent className="p-6">
+              <p className="text-sm text-zinc-500">Pending Payouts</p>
+              <p className="text-2xl font-bold text-orange-600">৳{finance?.pending_payouts?.toFixed(2) || '0.00'}</p>
+            </CardContent>
+          </Card>
+          <Card className="border-zinc-200">
+            <CardContent className="p-6">
+              <p className="text-sm text-zinc-500">Total Brand Budgets</p>
+              <p className="text-2xl font-bold text-zinc-900">৳{finance?.total_brand_budget?.toFixed(2) || '0.00'}</p>
+            </CardContent>
+          </Card>
+          <Card className="border-zinc-200">
+            <CardContent className="p-6">
+              <p className="text-sm text-zinc-500">Paid to Influencers</p>
+              <p className="text-2xl font-bold text-zinc-900">৳{finance?.total_paid_to_influencers?.toFixed(2) || '0.00'}</p>
+            </CardContent>
+          </Card>
+        </div>
 
-              <div className="flex items-center justify-between p-4 bg-[#6C63FF]/5 rounded-xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#6C63FF]/10 flex items-center justify-center">
-                    <Building2 className="w-5 h-5 text-[#6C63FF]" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-zinc-900">Brand Fees Collected</p>
-                    <p className="text-sm text-zinc-500">Service charge ({finance?.brand_fee_percentage || brandFee}%)</p>
-                  </div>
-                </div>
-                <span className="text-xl font-bold text-[#6C63FF]">
-                  ${finance?.brand_fees_collected?.toFixed(2) || '0.00'}
-                </span>
-              </div>
+        <Tabs defaultValue="fees" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="fees">Fee Settings</TabsTrigger>
+            <TabsTrigger value="deposits">
+              Pending Deposits 
+              {pendingDeposits.length > 0 && (
+                <Badge className="ml-2 bg-yellow-500">{pendingDeposits.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="payment">Payment Numbers</TabsTrigger>
+          </TabsList>
 
-              <div className="flex items-center justify-between p-4 bg-[#00D2FF]/5 rounded-xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#00D2FF]/10 flex items-center justify-center">
+          {/* Fee Settings Tab */}
+          <TabsContent value="fees" className="space-y-6">
+            <div className="grid lg:grid-cols-2 gap-6">
+              {/* Influencer Fee */}
+              <Card className="border-zinc-200 border-l-4 border-l-[#00D2FF]">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
                     <Users className="w-5 h-5 text-[#00D2FF]" />
+                    Influencer Commission
+                  </CardTitle>
+                  <p className="text-sm text-zinc-500">Fee deducted from influencer earnings</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-zinc-600">Deduction Rate</p>
+                      <span className="text-3xl font-bold text-[#00D2FF]">{influencerFee}%</span>
+                    </div>
+                    <Slider
+                      value={[influencerFee]}
+                      onValueChange={(value) => setInfluencerFee(value[0])}
+                      max={30}
+                      min={0}
+                      step={1}
+                      data-testid="influencer-fee-slider"
+                    />
+                    <div className="p-3 bg-[#00D2FF]/10 rounded-lg text-sm">
+                      <strong>Example:</strong> ৳100 earned → Influencer gets ৳{(100 - influencerFee).toFixed(0)}, Admin gets ৳{influencerFee}
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-medium text-zinc-900">Influencer Fees Collected</p>
-                    <p className="text-sm text-zinc-500">Earnings deduction ({finance?.influencer_fee_percentage || influencerFee}%)</p>
-                  </div>
-                </div>
-                <span className="text-xl font-bold text-[#00D2FF]">
-                  ${finance?.influencer_fees_collected?.toFixed(2) || '0.00'}
-                </span>
-              </div>
+                </CardContent>
+              </Card>
 
-              <div className="flex items-center justify-between p-4 bg-green-50 rounded-xl border-2 border-green-200">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                    <TrendingUp className="w-5 h-5 text-green-600" />
+              {/* Brand Fee */}
+              <Card className="border-zinc-200 border-l-4 border-l-[#6C63FF]">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-[#6C63FF]" />
+                    Brand Service Fee
+                  </CardTitle>
+                  <p className="text-sm text-zinc-500">Fee charged when creating campaigns</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-zinc-600">Service Charge</p>
+                      <span className="text-3xl font-bold text-[#6C63FF]">{brandFee}%</span>
+                    </div>
+                    <Slider
+                      value={[brandFee]}
+                      onValueChange={(value) => setBrandFee(value[0])}
+                      max={25}
+                      min={0}
+                      step={1}
+                      data-testid="brand-fee-slider"
+                    />
+                    <div className="p-3 bg-[#6C63FF]/10 rounded-lg text-sm">
+                      <strong>Example:</strong> ৳10,000 campaign → Brand pays ৳{(10000 * (1 + brandFee/100)).toFixed(0)} (৳{(10000 * brandFee/100).toFixed(0)} fee)
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <Button 
+              onClick={handleSaveFees}
+              disabled={saving || !hasChanges}
+              className="bg-[#6C63FF] hover:bg-[#5952D4]"
+              data-testid="save-fees-btn"
+            >
+              <Save className="w-4 h-4 mr-2" />
+              {saving ? 'Saving...' : 'Save Fee Settings'}
+            </Button>
+          </TabsContent>
+
+          {/* Pending Deposits Tab */}
+          <TabsContent value="deposits">
+            <Card className="border-zinc-200">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-yellow-500" />
+                  Pending Deposits ({pendingDeposits.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {pendingDeposits.length === 0 ? (
+                  <div className="text-center py-8 text-zinc-500">
+                    <CheckCircle2 className="w-12 h-12 mx-auto mb-3 text-green-500" />
+                    <p>No pending deposits</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {pendingDeposits.map((d) => (
+                      <div key={d.deposit_id} className="flex items-center justify-between p-4 bg-yellow-50 rounded-xl border border-yellow-200">
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center">
+                            <DollarSign className="w-6 h-6 text-yellow-600" />
+                          </div>
+                          <div>
+                            <p className="font-semibold text-zinc-900">{d.user_name}</p>
+                            <div className="flex items-center gap-2 text-sm text-zinc-500">
+                              <span>{d.payment_method.toUpperCase()}</span>
+                              <span>•</span>
+                              <span>TxID: {d.transaction_id}</span>
+                            </div>
+                            <p className="text-xs text-zinc-400">
+                              {new Date(d.requested_at).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="text-2xl font-bold text-zinc-900">৳{d.amount.toFixed(2)}</span>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              className="bg-green-600 hover:bg-green-700"
+                              onClick={() => handleProcessDeposit(d.deposit_id, 'approved')}
+                              disabled={processing === d.deposit_id}
+                              data-testid={`approve-deposit-${d.deposit_id}`}
+                            >
+                              <CheckCircle2 className="w-4 h-4 mr-1" />
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="border-red-500 text-red-600 hover:bg-red-50"
+                              onClick={() => handleProcessDeposit(d.deposit_id, 'rejected')}
+                              disabled={processing === d.deposit_id}
+                            >
+                              <XCircle className="w-4 h-4 mr-1" />
+                              Reject
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Payment Numbers Tab */}
+          <TabsContent value="payment">
+            <Card className="border-zinc-200">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Smartphone className="w-5 h-5 text-[#6C63FF]" />
+                  Payment Receive Numbers
+                </CardTitle>
+                <p className="text-sm text-zinc-500">Brands will send deposits to these numbers</p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div>
+                    <Label className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-pink-600 text-white text-xs flex items-center justify-center font-bold">b</span>
+                      bKash Number
+                    </Label>
+                    <Input
+                      value={paymentInfo.bkash_number}
+                      onChange={(e) => setPaymentInfo({ ...paymentInfo, bkash_number: e.target.value })}
+                      placeholder="01XXXXXXXXX"
+                      className="mt-1"
+                      data-testid="bkash-number-input"
+                    />
                   </div>
                   <div>
-                    <p className="font-medium text-zinc-900">Total Platform Profit</p>
-                    <p className="text-sm text-zinc-500">Combined fees earned</p>
+                    <Label className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-orange-600 text-white text-xs flex items-center justify-center font-bold">N</span>
+                      Nagad Number
+                    </Label>
+                    <Input
+                      value={paymentInfo.nagad_number}
+                      onChange={(e) => setPaymentInfo({ ...paymentInfo, nagad_number: e.target.value })}
+                      placeholder="01XXXXXXXXX"
+                      className="mt-1"
+                      data-testid="nagad-number-input"
+                    />
+                  </div>
+                  <div>
+                    <Label className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-purple-600 text-white text-xs flex items-center justify-center font-bold">R</span>
+                      Rocket Number
+                    </Label>
+                    <Input
+                      value={paymentInfo.rocket_number}
+                      onChange={(e) => setPaymentInfo({ ...paymentInfo, rocket_number: e.target.value })}
+                      placeholder="01XXXXXXXXX"
+                      className="mt-1"
+                      data-testid="rocket-number-input"
+                    />
                   </div>
                 </div>
-                <span className="text-2xl font-bold text-green-600">
-                  ${finance?.platform_profit?.toFixed(2) || '0.00'}
-                </span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+
+                <Button 
+                  onClick={handleSavePaymentInfo}
+                  disabled={savingPayment}
+                  className="bg-[#6C63FF] hover:bg-[#5952D4]"
+                  data-testid="save-payment-btn"
+                >
+                  <Save className="w-4 h-4 mr-2" />
+                  {savingPayment ? 'Saving...' : 'Save Payment Numbers'}
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
     </DashboardLayout>
   );

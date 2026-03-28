@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/App';
 import { toast } from 'sonner';
-import { Sparkles, Mail, Lock, User, ArrowLeft } from 'lucide-react';
+import { Sparkles, Mail, Lock, User, ArrowLeft, Gift } from 'lucide-react';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -16,7 +16,8 @@ const Register = () => {
     name: '',
     email: '',
     password: '',
-    role: searchParams.get('role') || 'influencer'
+    role: searchParams.get('role') || 'influencer',
+    referral_code: searchParams.get('ref') || ''
   });
   const [loading, setLoading] = useState(false);
 
@@ -33,7 +34,7 @@ const Register = () => {
     setLoading(true);
     
     try {
-      const userData = await register(formData.email, formData.password, formData.name, formData.role);
+      const userData = await register(formData.email, formData.password, formData.name, formData.role, formData.referral_code);
       toast.success('Account created successfully!');
       const path = userData.role === 'brand' ? '/brand' : '/influencer/profile';
       navigate(path);
@@ -155,6 +156,23 @@ const Register = () => {
                   minLength={6}
                 />
               </div>
+            </div>
+
+            <div>
+              <Label htmlFor="referral_code" className="text-zinc-700">Referral Code (Optional)</Label>
+              <div className="relative mt-1">
+                <Gift className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
+                <Input
+                  id="referral_code"
+                  type="text"
+                  placeholder="e.g. REF12345678"
+                  value={formData.referral_code}
+                  onChange={(e) => setFormData({ ...formData, referral_code: e.target.value.toUpperCase() })}
+                  className="pl-10 h-11"
+                  data-testid="register-referral-input"
+                />
+              </div>
+              <p className="text-xs text-zinc-400 mt-1">Got a referral code? Enter it to support your friend!</p>
             </div>
 
             <Button 

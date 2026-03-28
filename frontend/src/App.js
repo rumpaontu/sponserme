@@ -16,10 +16,13 @@ import BrandDashboard from "@/pages/brand/Dashboard";
 import BrandCampaigns from "@/pages/brand/Campaigns";
 import BrandCreateCampaign from "@/pages/brand/CreateCampaign";
 import BrandProfile from "@/pages/brand/Profile";
+import BrandWallet from "@/pages/brand/Wallet";
 import AdminDashboard from "@/pages/admin/Dashboard";
 import AdminVerification from "@/pages/admin/Verification";
 import AdminFinance from "@/pages/admin/Finance";
 import AdminPayouts from "@/pages/admin/Payouts";
+import BrandPublicProfile from "@/pages/profiles/BrandProfile";
+import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -83,11 +86,13 @@ const AuthProvider = ({ children }) => {
     return data.user;
   };
 
-  const register = async (email, password, name, role) => {
+  const register = async (email, password, name, role, referral_code = '') => {
+    const body = { email, password, name, role };
+    if (referral_code) body.referral_code = referral_code;
     const res = await fetch(`${API}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, name, role })
+      body: JSON.stringify(body)
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Registration failed');
@@ -193,6 +198,16 @@ function AppRouter() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
+      <Route path="/profile/brand/:userId" element={
+        <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
+          <BrandPublicProfile />
+        </ProtectedRoute>
+      } />
+      <Route path="/profile/influencer/:userId" element={
+        <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
+          <InfluencerPublicProfile />
+        </ProtectedRoute>
+      } />
       
       {/* Role Redirect */}
       <Route path="/dashboard" element={<RoleRedirect />} />
@@ -238,6 +253,11 @@ function AppRouter() {
       <Route path="/brand/profile" element={
         <ProtectedRoute allowedRoles={['brand']}>
           <BrandProfile />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/wallet" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <BrandWallet />
         </ProtectedRoute>
       } />
       

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { 
   Megaphone, 
@@ -19,7 +19,9 @@ import {
   Facebook,
   Instagram,
   Youtube,
-  ArrowLeft
+  ArrowLeft,
+  Wallet,
+  AlertCircle
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -32,6 +34,7 @@ const CreateCampaign = () => {
   const navigate = useNavigate();
   const { token, API } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [wallet, setWallet] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -44,6 +47,26 @@ const CreateCampaign = () => {
     slots_available: '',
     requirements: ''
   });
+
+  useEffect(() => {
+    const fetchWallet = async () => {
+      try {
+        const res = await fetch(`${API}/brand/wallet`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) setWallet(await res.json());
+      } catch (err) {
+        console.error('Failed to fetch wallet:', err);
+      }
+    };
+    fetchWallet();
+  }, [API, token]);
+
+  const brandFee = wallet?.payment_info?.brand_fee_percentage || 10;
+  const budget = parseFloat(formData.total_budget) || 0;
+  const adminFee = budget * (brandFee / 100);
+  const totalRequired = budget + adminFee;
+  const hasEnoughBalance = (wallet?.balance || 0) >= totalRequired;
 
   const platforms = [
     { id: 'facebook', label: 'Facebook', icon: <Facebook className="w-5 h-5" />, color: 'bg-blue-600' },
@@ -131,6 +154,34 @@ const CreateCampaign = () => {
           </h1>
           <p className="text-zinc-500 mt-1">Set up your influencer marketing campaign.</p>
         </div>
+
+        {/* Wallet Balance Card */}
+        <Card className={`border-2 ${hasEnoughBalance || !budget ? 'border-[#6C63FF]/30 bg-[#6C63FF]/5' : 'border-red-300 bg-red-50'}`}>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${hasEnoughBalance || !budget ? 'bg-[#6C63FF]/20' : 'bg-red-100'}`}>
+                  <Wallet className={`w-5 h-5 ${hasEnoughBalance || !budget ? 'text-[#6C63FF]' : 'text-red-600'}`} />
+                </div>
+                <div>
+                  <p className="font-medium text-zinc-900">Your Balance: ৳{wallet?.balance?.toFixed(2) || '0.00'}</p>
+                  {budget > 0 && (
+                    <p className={`text-sm ${hasEnoughBalance ? 'text-zinc-500' : 'text-red-600'}`}>
+                      Required: ৳{totalRequired.toFixed(2)} (Budget: ৳{budget.toFixed(2)} + {brandFee}% Fee: ৳{adminFee.toFixed(2)})
+                    </p>
+                  )}
+                </div>
+              </div>
+              {!hasEnoughBalance && budget > 0 && (
+                <Link to="/brand/wallet">
+                  <Button size="sm" className="bg-[#6C63FF] hover:bg-[#5952D4]">
+                    Deposit Funds
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Basic Info */}
@@ -300,12 +351,12 @@ const CreateCampaign = () => {
 
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
-                  <Label>Total Budget ($) *</Label>
+                  <Label>Total Budget (৳) *</Label>
                   <Input
                     type="number"
                     value={formData.total_budget}
                     onChange={(e) => setFormData({ ...formData, total_budget: e.target.value })}
-                    placeholder="1000"
+                    placeholder="10000"
                     className="mt-1"
                     required
                     data-testid="budget-input"
@@ -324,6 +375,24 @@ const CreateCampaign = () => {
                   />
                 </div>
               </div>
+
+              {/* Cost Breakdown */}
+              {budget > 0 && (
+                <div className="p-4 bg-zinc-50 rounded-xl space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-600">Campaign Budget</span>
+                    <span className="font-medium">৳{budget.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-600">Platform Fee ({brandFee}%)</span>
+                    <span className="font-medium text-[#6C63FF]">৳{adminFee.toFixed(2)}</span>
+                  </div>
+                  <div className="border-t border-zinc-200 pt-2 flex justify-between">
+                    <span className="font-semibold text-zinc-900">Total Required</span>
+                    <span className="font-bold text-lg">৳{totalRequired.toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -339,7 +408,7 @@ const CreateCampaign = () => {
             <Button 
               type="submit"
               className="bg-[#6C63FF] hover:bg-[#5952D4]"
-              disabled={loading}
+              disabled={loading || (budget > 0 && !hasEnoughBalance)}
               data-testid="submit-campaign-btn"
             >
               {loading ? (
@@ -347,6 +416,8 @@ const CreateCampaign = () => {
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Creating...
                 </>
+              ) : !hasEnoughBalance && budget > 0 ? (
+                'Insufficient Balance'
               ) : (
                 'Create Campaign'
               )}

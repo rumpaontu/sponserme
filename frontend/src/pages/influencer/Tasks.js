@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { 
   Facebook, 
@@ -18,7 +19,8 @@ import {
   Link2,
   Image,
   Loader2,
-  Lock
+  Lock,
+  ExternalLink
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -192,7 +194,16 @@ const InfluencerTasks = () => {
                     <div className="flex items-start justify-between">
                       <div>
                         <CardTitle className="text-lg">{task.title}</CardTitle>
-                        <p className="text-sm text-zinc-500 mt-1">{task.brand_name}</p>
+                        <p className="text-sm text-zinc-500 mt-1">
+                          <Link 
+                            to={`/profile/brand/${task.brand_id}`} 
+                            className="text-[#6C63FF] hover:underline inline-flex items-center gap-1"
+                            data-testid={`brand-profile-link-${task.campaign_id}`}
+                          >
+                            {task.brand_name}
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        </p>
                       </div>
                       <Badge className={task.payment_model === 'fixed' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}>
                         {task.payment_model === 'fixed' ? 'Fixed Pay' : 'Commission'}

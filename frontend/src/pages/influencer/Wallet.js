@@ -17,13 +17,18 @@ import {
   CheckCircle2,
   XCircle,
   Smartphone,
-  Loader2
+  Loader2,
+  Gift,
+  Copy,
+  Share2,
+  Users
 } from 'lucide-react';
 
 const InfluencerWallet = () => {
-  const { token, API } = useAuth();
+  const { token, API, user } = useAuth();
   const [wallet, setWallet] = useState(null);
   const [withdrawals, setWithdrawals] = useState([]);
+  const [referralStats, setReferralStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [withdrawing, setWithdrawing] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -40,13 +45,15 @@ const InfluencerWallet = () => {
   const fetchData = async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [walletRes, withdrawalsRes] = await Promise.all([
+      const [walletRes, withdrawalsRes, referralRes] = await Promise.all([
         fetch(`${API}/wallet`, { headers }),
-        fetch(`${API}/wallet/withdrawals`, { headers })
+        fetch(`${API}/wallet/withdrawals`, { headers }),
+        fetch(`${API}/referral/stats`, { headers })
       ]);
 
       if (walletRes.ok) setWallet(await walletRes.json());
       if (withdrawalsRes.ok) setWithdrawals(await withdrawalsRes.json());
+      if (referralRes.ok) setReferralStats(await referralRes.json());
     } catch (err) {
       console.error('Failed to fetch wallet:', err);
     } finally {
@@ -247,6 +254,89 @@ const InfluencerWallet = () => {
             </Card>
           ))}
         </div>
+
+        {/* Referral Section */}
+        {referralStats && (
+          <Card className="border-zinc-200" data-testid="referral-section">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Gift className="w-5 h-5 text-[#6C63FF]" />
+                Referral Program
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Referral Code */}
+              <div className="p-4 bg-[#6C63FF]/5 rounded-xl">
+                <p className="text-sm text-zinc-600 mb-2">Your Referral Code</p>
+                <div className="flex items-center gap-3">
+                  <code className="text-xl font-bold text-[#6C63FF] tracking-wider" data-testid="referral-code">
+                    {referralStats.referral_code}
+                  </code>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(referralStats.referral_code);
+                      toast.success('Referral code copied!');
+                    }}
+                    data-testid="copy-referral-code"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const url = `${window.location.origin}/register?ref=${referralStats.referral_code}`;
+                      navigator.clipboard.writeText(url);
+                      toast.success('Referral link copied!');
+                    }}
+                    data-testid="share-referral-link"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-zinc-400 mt-2">
+                  Refer brands (2% bonus) or influencers (1% bonus) from their earnings!
+                </p>
+              </div>
+
+              {/* Referral Stats */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="text-center p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-2xl font-bold text-zinc-900">{referralStats.total_referrals}</p>
+                  <p className="text-xs text-zinc-500">Total Referrals</p>
+                </div>
+                <div className="text-center p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-2xl font-bold text-[#10B981]">${referralStats.total_bonus_earned.toFixed(2)}</p>
+                  <p className="text-xs text-zinc-500">Total Bonus</p>
+                </div>
+                <div className="text-center p-3 bg-zinc-50 rounded-lg">
+                  <p className="text-2xl font-bold text-[#6C63FF]">${referralStats.referral_earnings_balance.toFixed(2)}</p>
+                  <p className="text-xs text-zinc-500">Balance</p>
+                </div>
+              </div>
+
+              {/* Referred Users */}
+              {referralStats.referred_users?.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-zinc-700 mb-2 flex items-center gap-1">
+                    <Users className="w-4 h-4" />
+                    People you referred
+                  </p>
+                  <div className="space-y-2">
+                    {referralStats.referred_users.map((u) => (
+                      <div key={u.user_id} className="flex items-center justify-between p-2 bg-zinc-50 rounded-lg text-sm">
+                        <span className="text-zinc-700">{u.name}</span>
+                        <Badge variant="outline" className="capitalize text-xs">{u.role}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Withdrawal History */}
         <Card className="border-zinc-200">
