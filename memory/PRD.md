@@ -73,22 +73,25 @@
 - Clickable user profiles in post headers
 - Feed sidebar item added for Influencer and Brand dashboards
 
+### Phase 4 - System Improvements (DONE - Feb 2026)
+- Screenshot file upload system (`/api/upload/image`) — validates type & 5MB limit, serves from `/uploads/`
+- Link tracking for commission campaigns (`/api/t/{submission_id}`) — tracks clicks, returns redirect URL
+- Notification system upgrade — unread count badge on bell icon (auto-refreshes 30s), full Notifications page with mark-as-read
+- Password reset via security question — 4-step flow (email → security Q → new password → success), no email needed
+- Registration now includes security question selection + answer for password recovery
+- Login page includes "Forgot password?" link
+
 ---
 
 ## Pending / Upcoming Tasks
 
-### P0 - Object Storage & AI Vision (NOT STARTED)
-- Implement file/screenshot upload via object storage
+### P0 - AI Vision E2E (NOT STARTED — Needs Emergent LLM Key credits)
 - E2E test AI Vision (Gemini 3 Flash) for screenshot verification
-- Backend has `LlmChat` scaffolded but needs real file upload integration
+- Backend has `LlmChat` scaffolded but needs actual API key usage
 
-### P1 - Link Tracking for Commission Model (NOT STARTED)
-- Generate unique referral/affiliate links for Commission-based tasks
-- Track clicks and conversions
-
-### P2 - SendGrid Email Notifications (NOT STARTED)
+### P1 - SendGrid Email Notifications (NOT STARTED — Needs API Key)
 - Email notifications for task matching
-- Influencers receive emails when campaigns match their tier
+- Influencer receive emails when campaigns match their tier
 - Requires user's SendGrid API key
 
 ---
