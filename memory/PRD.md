@@ -81,6 +81,16 @@
 - Registration now includes security question selection + answer for password recovery
 - Login page includes "Forgot password?" link
 
+### Phase 5 - Marketplace & Analytics (DONE - Mar 2026)
+- **Brand Influencer Directory** (`/brand/directory`) — searchable, filterable by category/tier/followers, sortable by success rate/earned/completed
+- **Campaign Invitations** — brands invite influencers with notification
+- **Campaign Analytics Dashboard** (`/brand/campaigns/:id/analytics`) — real-time stats: submissions, AI approval/rejection, budget spent/remaining, clicks
+- **Public Portfolio URLs** (`/u/username`) — shareable pages for influencers and brands, auto-generated username
+- **Niche/Category Selection** — influencers pick up to 5 categories (Fashion, Tech, etc.) on profile
+- **Portfolio Links** — shareable URL displayed on both influencer and brand profile pages
+- **AI Vision Enhanced** — auto-notifies brand + influencer on AI verification results
+- Currency: ৳ (Bangladeshi Taka) everywhere
+
 ---
 
 ## Pending / Upcoming Tasks
