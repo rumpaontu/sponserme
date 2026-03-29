@@ -420,6 +420,15 @@ async def login(data: UserLogin):
     if not user or not verify_password(data.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
+    # Auto-generate username if missing
+    username = user.get("username")
+    if not username:
+        import re
+        base = re.sub(r'[^a-z0-9_]', '', user["name"].lower().replace(" ", "_")) or "user"
+        existing = await db.users.find_one({"username": base})
+        username = base if not existing else f"{base}_{uuid.uuid4().hex[:4]}"
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"username": username}})
+    
     token = create_token(user["user_id"], user["role"])
     return {
         "token": token,
@@ -429,20 +438,27 @@ async def login(data: UserLogin):
             "name": user["name"],
             "role": user["role"],
             "picture": user.get("picture"),
-            "username": user.get("username")
+            "username": username
         }
     }
 
 @api_router.get("/auth/me")
 async def get_me(request: Request):
     user = await get_current_user(request)
+    username = user.get("username")
+    if not username:
+        import re
+        base = re.sub(r'[^a-z0-9_]', '', user["name"].lower().replace(" ", "_")) or "user"
+        existing = await db.users.find_one({"username": base})
+        username = base if not existing else f"{base}_{uuid.uuid4().hex[:4]}"
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"username": username}})
     return {
         "user_id": user["user_id"],
         "email": user["email"],
         "name": user["name"],
         "role": user["role"],
         "picture": user.get("picture"),
-        "username": user.get("username")
+        "username": username
     }
 
 @api_router.post("/auth/session")
@@ -873,7 +889,14 @@ async def get_campaign_analytics(campaign_id: str, request: Request):
 @api_router.get("/u/{username}")
 async def get_public_portfolio(username: str):
     """Public portfolio page by username"""
+    # Try exact username match
     user = await db.users.find_one({"username": username}, {"_id": 0, "password_hash": 0, "security_answer": 0})
+    
+    # Fallback: try case-insensitive username
+    if not user:
+        user = await db.users.find_one({"username": {"$regex": f"^{username}$", "$options": "i"}}, {"_id": 0, "password_hash": 0, "security_answer": 0})
+    
+    # Fallback: try display_name match from influencer_profiles
     if not user:
         inf_profile = await db.influencer_profiles.find_one({"display_name": {"$regex": f"^{username}$", "$options": "i"}}, {"_id": 0})
         if inf_profile:
