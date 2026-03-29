@@ -139,6 +139,11 @@ const Login = () => {
               Sign up
             </Link>
           </p>
+          <p className="text-center text-sm mt-2">
+            <Link to="/forgot-password" className="text-zinc-500 hover:text-[#6C63FF] hover:underline" data-testid="forgot-password-link">
+              Forgot password?
+            </Link>
+          </p>
         </div>
       </div>
 

@@ -92,13 +92,29 @@ const InfluencerTasks = () => {
     // Convert to base64
     const reader = new FileReader();
     reader.onload = async () => {
-      const base64 = reader.result.split(',')[1];
-      await submitTask(selectedTask.campaign_id, base64);
+      // Upload file first
+      const formData = new FormData();
+      formData.append('file', file);
+      try {
+        const uploadRes = await fetch(`${API}/upload/image`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData
+        });
+        if (uploadRes.ok) {
+          const uploadData = await uploadRes.json();
+          await submitTask(selectedTask.campaign_id, null, uploadData.url);
+        } else {
+          toast.error('Failed to upload screenshot');
+        }
+      } catch (err) {
+        toast.error('Upload error');
+      }
     };
     reader.readAsDataURL(file);
   };
 
-  const submitTask = async (campaignId, screenshotBase64 = null) => {
+  const submitTask = async (campaignId, screenshotBase64 = null, screenshotUrl = null) => {
     setSubmitting(campaignId);
     try {
       const res = await fetch(`${API}/influencer/submit`, {
@@ -109,7 +125,8 @@ const InfluencerTasks = () => {
         },
         body: JSON.stringify({
           campaign_id: campaignId,
-          screenshot_base64: screenshotBase64
+          screenshot_base64: screenshotBase64,
+          screenshot_url: screenshotUrl
         })
       });
 

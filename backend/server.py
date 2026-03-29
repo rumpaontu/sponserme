@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -31,6 +32,11 @@ JWT_EXPIRATION_HOURS = 168  # 7 days
 # Create the main app
 app = FastAPI(title="SponsorMe API")
 
+# Serve uploaded files
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
@@ -57,7 +63,9 @@ class UserCreate(BaseModel):
     password: str
     name: str
     role: Literal["influencer", "brand"] = "influencer"
-    referral_code: Optional[str] = None  # Code of person who referred them
+    referral_code: Optional[str] = None
+    security_question: Optional[str] = None
+    security_answer: Optional[str] = None
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -170,6 +178,7 @@ class TaskSubmission(BaseModel):
 class TaskSubmissionCreate(BaseModel):
     campaign_id: str
     screenshot_base64: Optional[str] = None
+    screenshot_url: Optional[str] = None
 
 class Wallet(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -365,6 +374,8 @@ async def register(data: UserCreate):
         "picture": None,
         "referral_code": referral_code,
         "referred_by": referred_by,
+        "security_question": data.security_question,
+        "security_answer": hash_password(data.security_answer.lower().strip()) if data.security_answer else None,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user_doc)
@@ -604,7 +615,7 @@ async def submit_task(data: TaskSubmissionCreate, request: Request, background_t
     tracking_link = None
     
     if campaign.get("payment_model") == "commission":
-        tracking_link = f"https://sponsorme.app/t/{submission_id}"
+        tracking_link = f"/api/t/{submission_id}"
     
     submission = {
         "submission_id": submission_id,
@@ -612,6 +623,7 @@ async def submit_task(data: TaskSubmissionCreate, request: Request, background_t
         "influencer_id": user["user_id"],
         "influencer_name": user["name"],
         "screenshot_base64": data.screenshot_base64,
+        "screenshot_url": data.screenshot_url,
         "tracking_link": tracking_link,
         "clicks": 0,
         "conversions": 0,
@@ -952,6 +964,122 @@ async def mark_all_read(request: Request):
         {"$set": {"is_read": True}}
     )
     return {"message": "All marked as read"}
+
+@api_router.get("/notifications/unread-count")
+async def get_unread_count(request: Request):
+    user = await get_current_user(request)
+    count = await db.notifications.count_documents({"user_id": user["user_id"], "is_read": False})
+    return {"unread_count": count}
+
+# ======================== PASSWORD RESET ========================
+
+@api_router.post("/auth/forgot-password/check")
+async def check_security_question(request: Request):
+    body = await request.json()
+    email = body.get("email", "").strip()
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Email not found")
+    
+    question = user.get("security_question")
+    if not question:
+        raise HTTPException(status_code=400, detail="No security question set for this account. Contact admin.")
+    
+    return {"security_question": question, "user_id": user["user_id"]}
+
+@api_router.post("/auth/forgot-password/verify")
+async def verify_security_answer(request: Request):
+    body = await request.json()
+    user_id = body.get("user_id")
+    answer = body.get("answer", "").strip().lower()
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    stored_answer = user.get("security_answer")
+    if not stored_answer or not verify_password(answer, stored_answer):
+        raise HTTPException(status_code=400, detail="Incorrect answer")
+    
+    # Generate a one-time reset token
+    reset_token = uuid.uuid4().hex
+    await db.password_resets.insert_one({
+        "user_id": user_id,
+        "reset_token": reset_token,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "used": False
+    })
+    return {"reset_token": reset_token}
+
+@api_router.post("/auth/forgot-password/reset")
+async def reset_password(request: Request):
+    body = await request.json()
+    reset_token = body.get("reset_token")
+    new_password = body.get("new_password", "")
+    
+    if len(new_password) < 4:
+        raise HTTPException(status_code=400, detail="Password must be at least 4 characters")
+    
+    reset_doc = await db.password_resets.find_one({"reset_token": reset_token, "used": False}, {"_id": 0})
+    if not reset_doc:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    
+    # Check if token is less than 15 minutes old
+    created = datetime.fromisoformat(reset_doc["created_at"]).replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - created > timedelta(minutes=15):
+        raise HTTPException(status_code=400, detail="Reset token expired")
+    
+    new_hash = hash_password(new_password)
+    await db.users.update_one({"user_id": reset_doc["user_id"]}, {"$set": {"password_hash": new_hash}})
+    await db.password_resets.update_one({"reset_token": reset_token}, {"$set": {"used": True}})
+    return {"message": "Password reset successful"}
+
+# ======================== FILE UPLOAD ========================
+
+@api_router.post("/upload/image")
+async def upload_image(request: Request, file: UploadFile = File(...)):
+    user = await get_current_user(request)
+    
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Only image files allowed")
+    
+    contents = await file.read()
+    if len(contents) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File must be under 5MB")
+    
+    ext = file.filename.split(".")[-1] if "." in file.filename else "png"
+    filename = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
+    filepath = UPLOAD_DIR / filename
+    
+    with open(filepath, "wb") as f:
+        f.write(contents)
+    
+    file_url = f"/uploads/{filename}"
+    return {"url": file_url, "filename": filename}
+
+# ======================== LINK TRACKING ========================
+
+@api_router.get("/t/{submission_id}")
+async def track_link(submission_id: str):
+    """Track clicks on commission-based tracking links"""
+    submission = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
+    if not submission:
+        raise HTTPException(status_code=404, detail="Link not found")
+    
+    await db.submissions.update_one(
+        {"submission_id": submission_id},
+        {"$inc": {"clicks": 1}}
+    )
+    
+    # Get campaign for redirect URL
+    campaign = await db.campaigns.find_one({"campaign_id": submission["campaign_id"]}, {"_id": 0})
+    brand_website = ""
+    if campaign:
+        brand_profile = await db.brand_profiles.find_one({"user_id": campaign["brand_id"]}, {"_id": 0})
+        brand_website = brand_profile.get("website", "") if brand_profile else ""
+    
+    redirect_url = brand_website if brand_website else "/"
+    return {"redirect_url": redirect_url, "clicks": submission.get("clicks", 0) + 1}
 
 # ======================== ADMIN ROUTES ========================
 

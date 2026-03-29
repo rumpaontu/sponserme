@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/App';
 import { toast } from 'sonner';
-import { Sparkles, Mail, Lock, User, ArrowLeft, Gift } from 'lucide-react';
+import { Sparkles, Mail, Lock, User, ArrowLeft, Gift, Shield } from 'lucide-react';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -17,7 +17,9 @@ const Register = () => {
     email: '',
     password: '',
     role: searchParams.get('role') || 'influencer',
-    referral_code: searchParams.get('ref') || ''
+    referral_code: searchParams.get('ref') || '',
+    security_question: '',
+    security_answer: ''
   });
   const [loading, setLoading] = useState(false);
 
@@ -34,7 +36,7 @@ const Register = () => {
     setLoading(true);
     
     try {
-      const userData = await register(formData.email, formData.password, formData.name, formData.role, formData.referral_code);
+      const userData = await register(formData.email, formData.password, formData.name, formData.role, formData.referral_code, formData.security_question, formData.security_answer);
       toast.success('Account created successfully!');
       const path = userData.role === 'brand' ? '/brand' : '/influencer/profile';
       navigate(path);
@@ -174,6 +176,42 @@ const Register = () => {
               </div>
               <p className="text-xs text-zinc-400 mt-1">Got a referral code? Enter it to support your friend!</p>
             </div>
+
+            <div>
+              <Label htmlFor="security_question" className="text-zinc-700">Security Question (For Password Reset)</Label>
+              <select
+                id="security_question"
+                value={formData.security_question}
+                onChange={(e) => setFormData({ ...formData, security_question: e.target.value })}
+                className="w-full mt-1 h-11 rounded-md border border-zinc-200 px-3 text-sm bg-white"
+                data-testid="register-security-question"
+              >
+                <option value="">Select a question...</option>
+                <option value="What is your pet's name?">What is your pet's name?</option>
+                <option value="What city were you born in?">What city were you born in?</option>
+                <option value="What is your favorite food?">What is your favorite food?</option>
+                <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+                <option value="What was your first school name?">What was your first school name?</option>
+              </select>
+            </div>
+
+            {formData.security_question && (
+              <div>
+                <Label htmlFor="security_answer" className="text-zinc-700">Your Answer</Label>
+                <div className="relative mt-1">
+                  <Shield className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
+                  <Input
+                    id="security_answer"
+                    type="text"
+                    placeholder="Your answer"
+                    value={formData.security_answer}
+                    onChange={(e) => setFormData({ ...formData, security_answer: e.target.value })}
+                    className="pl-10 h-11"
+                    data-testid="register-security-answer"
+                  />
+                </div>
+              </div>
+            )}
 
             <Button 
               type="submit" 

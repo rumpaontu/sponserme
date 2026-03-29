@@ -30,9 +30,29 @@ import {
 } from 'lucide-react';
 
 const DashboardLayout = ({ children }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, token, API } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+
+  React.useEffect(() => {
+    const fetchUnread = async () => {
+      try {
+        const res = await fetch(`${API}/notifications/unread-count`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadCount(data.unread_count || 0);
+        }
+      } catch (err) {}
+    };
+    if (token) {
+      fetchUnread();
+      const interval = setInterval(fetchUnread, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [API, token]);
 
   const getNavItems = () => {
     switch (user?.role) {
@@ -100,6 +120,11 @@ const DashboardLayout = ({ children }) => {
             <Link to={`/${user?.role}/notifications`}>
               <Button variant="ghost" size="icon" className="relative" data-testid="notifications-btn">
                 <Bell className="w-5 h-5 text-zinc-600" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center" data-testid="unread-badge">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
               </Button>
             </Link>
 

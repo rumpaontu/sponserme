@@ -246,6 +246,16 @@ const BrandCampaigns = () => {
                                       AI: {sub.ai_verification_status} ({sub.ai_verification_result.confidence}% confidence)
                                     </p>
                                   )}
+                                  {sub.screenshot_url && (
+                                    <a href={sub.screenshot_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#00D2FF] hover:underline mt-1 block" data-testid={`screenshot-link-${sub.submission_id}`}>
+                                      View Screenshot
+                                    </a>
+                                  )}
+                                  {sub.tracking_link && (
+                                    <p className="text-xs text-zinc-400 mt-1">
+                                      Clicks: {sub.clicks || 0}
+                                    </p>
+                                  )}
                                 </div>
                                 <div className="flex items-center gap-2">
                                   {sub.status === 'pending' ? (

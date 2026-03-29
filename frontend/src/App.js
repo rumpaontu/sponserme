@@ -24,6 +24,8 @@ import AdminPayouts from "@/pages/admin/Payouts";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
 import Feed from "@/pages/Feed";
+import Notifications from "@/pages/Notifications";
+import ForgotPassword from "@/pages/ForgotPassword";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -87,9 +89,11 @@ const AuthProvider = ({ children }) => {
     return data.user;
   };
 
-  const register = async (email, password, name, role, referral_code = '') => {
+  const register = async (email, password, name, role, referral_code = '', security_question = '', security_answer = '') => {
     const body = { email, password, name, role };
     if (referral_code) body.referral_code = referral_code;
+    if (security_question) body.security_question = security_question;
+    if (security_answer) body.security_answer = security_answer;
     const res = await fetch(`${API}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -212,6 +216,12 @@ function AppRouter() {
       <Route path="/feed" element={
         <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
           <Feed />
+        </ProtectedRoute>
+      } />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/:role/notifications" element={
+        <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
+          <Notifications />
         </ProtectedRoute>
       } />
       
