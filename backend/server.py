@@ -104,6 +104,7 @@ class InfluencerProfileUpdate(BaseModel):
     tiktok_url: Optional[str] = None
     youtube_url: Optional[str] = None
     bio: Optional[str] = None
+    categories: Optional[List[str]] = None
 
 class BrandProfile(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -365,10 +366,17 @@ async def register(data: UserCreate):
         if referrer:
             referred_by = referrer["user_id"]
     
+    # Generate username from name
+    username = data.name.lower().replace(" ", "_")
+    existing_username = await db.users.find_one({"username": username})
+    if existing_username:
+        username = f"{username}_{uuid.uuid4().hex[:4]}"
+    
     user_doc = {
         "user_id": user_id,
         "email": data.email,
         "name": data.name,
+        "username": username,
         "role": data.role,
         "password_hash": hashed_pw,
         "picture": None,
@@ -404,7 +412,7 @@ async def register(data: UserCreate):
     await db.wallets.insert_one(wallet)
     
     token = create_token(user_id, data.role)
-    return {"token": token, "user": {"user_id": user_id, "email": data.email, "name": data.name, "role": data.role, "referral_code": referral_code}}
+    return {"token": token, "user": {"user_id": user_id, "email": data.email, "name": data.name, "role": data.role, "referral_code": referral_code, "username": username}}
 
 @api_router.post("/auth/login")
 async def login(data: UserLogin):
@@ -420,7 +428,8 @@ async def login(data: UserLogin):
             "email": user["email"],
             "name": user["name"],
             "role": user["role"],
-            "picture": user.get("picture")
+            "picture": user.get("picture"),
+            "username": user.get("username")
         }
     }
 
@@ -432,7 +441,8 @@ async def get_me(request: Request):
         "email": user["email"],
         "name": user["name"],
         "role": user["role"],
-        "picture": user.get("picture")
+        "picture": user.get("picture"),
+        "username": user.get("username")
     }
 
 @api_router.post("/auth/session")
@@ -644,10 +654,301 @@ async def submit_task(data: TaskSubmissionCreate, request: Request, background_t
     # Schedule AI verification if screenshot provided
     if data.screenshot_base64:
         background_tasks.add_task(verify_screenshot_ai, submission_id, data.screenshot_base64, campaign)
+    elif data.screenshot_url:
+        # Read the uploaded file and convert to base64 for AI
+        file_path = UPLOAD_DIR / data.screenshot_url.split("/")[-1]
+        if file_path.exists():
+            with open(file_path, "rb") as f:
+                img_b64 = base64.b64encode(f.read()).decode("utf-8")
+            background_tasks.add_task(verify_screenshot_ai, submission_id, img_b64, campaign)
     
     return {"submission_id": submission_id, "tracking_link": tracking_link, "status": "pending"}
 
 # ======================== BRAND ROUTES ========================
+
+@api_router.get("/brand/directory")
+async def get_influencer_directory(
+    request: Request,
+    category: str = None,
+    tier: str = None,
+    min_followers: str = None,
+    search: str = None,
+    sort_by: str = "success_rate",
+    page: int = 1,
+    limit: int = 20
+):
+    """Searchable influencer directory for brands"""
+    await require_role(request, ["brand", "admin"])
+    
+    query = {"verification_status": "verified"}
+    
+    if category:
+        query["categories"] = category
+    if tier:
+        query["follower_tier"] = tier
+    
+    profiles = await db.influencer_profiles.find(query, {"_id": 0}).to_list(500)
+    
+    # Enrich with stats
+    enriched = []
+    for p in profiles:
+        uid = p["user_id"]
+        user = await db.users.find_one({"user_id": uid}, {"_id": 0, "password_hash": 0, "security_answer": 0})
+        
+        total_subs = await db.submissions.count_documents({"influencer_id": uid})
+        approved_subs = await db.submissions.count_documents({"influencer_id": uid, "status": "approved"})
+        success_rate = round((approved_subs / total_subs * 100) if total_subs > 0 else 0)
+        
+        wallet = await db.wallets.find_one({"user_id": uid}, {"_id": 0})
+        total_earned = wallet.get("total_earned", 0) if wallet else 0
+        
+        # Search filter
+        name = p.get("display_name") or user.get("name", "")
+        if search and search.lower() not in name.lower():
+            continue
+        
+        # Min followers filter
+        tier_order = {"1k+": 1000, "5k+": 5000, "10k+": 10000, "50k+": 50000, "100k+": 100000}
+        if min_followers:
+            user_count = tier_order.get(p.get("follower_tier"), 0)
+            min_count = tier_order.get(min_followers, 0)
+            if user_count < min_count:
+                continue
+        
+        enriched.append({
+            "user_id": uid,
+            "display_name": name,
+            "profile_picture": p.get("profile_picture"),
+            "bio": p.get("bio", ""),
+            "follower_tier": p.get("follower_tier"),
+            "verified_platforms": p.get("verified_platforms", []),
+            "categories": p.get("categories", []),
+            "social_links": {
+                "facebook": p.get("facebook_url"),
+                "instagram": p.get("instagram_url"),
+                "tiktok": p.get("tiktok_url"),
+                "youtube": p.get("youtube_url")
+            },
+            "stats": {
+                "total_completed": approved_subs,
+                "total_submissions": total_subs,
+                "success_rate": success_rate,
+                "total_earned": total_earned
+            },
+            "member_since": user.get("created_at") if user else None
+        })
+    
+    # Sort
+    if sort_by == "success_rate":
+        enriched.sort(key=lambda x: x["stats"]["success_rate"], reverse=True)
+    elif sort_by == "earned":
+        enriched.sort(key=lambda x: x["stats"]["total_earned"], reverse=True)
+    elif sort_by == "completed":
+        enriched.sort(key=lambda x: x["stats"]["total_completed"], reverse=True)
+    
+    total = len(enriched)
+    skip = (page - 1) * limit
+    return {
+        "influencers": enriched[skip:skip + limit],
+        "total": total,
+        "page": page,
+        "has_more": skip + limit < total
+    }
+
+@api_router.post("/brand/invite")
+async def invite_influencer_to_campaign(request: Request):
+    """Brand invites an influencer to a specific campaign"""
+    user = await require_role(request, ["brand"])
+    body = await request.json()
+    influencer_id = body.get("influencer_id")
+    campaign_id = body.get("campaign_id")
+    
+    campaign = await db.campaigns.find_one({"campaign_id": campaign_id, "brand_id": user["user_id"]}, {"_id": 0})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    inf_profile = await db.influencer_profiles.find_one({"user_id": influencer_id}, {"_id": 0})
+    if not inf_profile:
+        raise HTTPException(status_code=404, detail="Influencer not found")
+    
+    existing = await db.campaign_invites.find_one({"campaign_id": campaign_id, "influencer_id": influencer_id})
+    if existing:
+        raise HTTPException(status_code=400, detail="Already invited")
+    
+    invite = {
+        "invite_id": f"inv_{uuid.uuid4().hex[:12]}",
+        "campaign_id": campaign_id,
+        "brand_id": user["user_id"],
+        "influencer_id": influencer_id,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.campaign_invites.insert_one(invite)
+    
+    brand_name = campaign.get("brand_name", "A brand")
+    await create_notification(
+        influencer_id,
+        "Campaign Invitation!",
+        f"{brand_name} invited you to campaign: {campaign['title']}",
+        "task_match"
+    )
+    
+    return {"message": "Invitation sent", "invite_id": invite["invite_id"]}
+
+@api_router.get("/brand/campaigns/{campaign_id}/analytics")
+async def get_campaign_analytics(campaign_id: str, request: Request):
+    """Detailed analytics for a brand campaign"""
+    user = await require_role(request, ["brand", "admin"])
+    
+    query = {"campaign_id": campaign_id}
+    if user["role"] == "brand":
+        query["brand_id"] = user["user_id"]
+    
+    campaign = await db.campaigns.find_one(query, {"_id": 0})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    submissions = await db.submissions.find({"campaign_id": campaign_id}, {"_id": 0}).to_list(500)
+    
+    total_subs = len(submissions)
+    approved = [s for s in submissions if s.get("status") == "approved"]
+    rejected = [s for s in submissions if s.get("status") == "rejected"]
+    pending = [s for s in submissions if s.get("status") == "pending"]
+    
+    ai_approved = [s for s in submissions if s.get("ai_verification_status") == "approved"]
+    ai_rejected = [s for s in submissions if s.get("ai_verification_status") == "rejected"]
+    ai_pending = [s for s in submissions if s.get("ai_verification_status") == "pending"]
+    
+    total_paid = sum(s.get("amount_earned", 0) for s in approved)
+    total_clicks = sum(s.get("clicks", 0) for s in submissions)
+    
+    budget_spent = campaign.get("total_budget", 0) - campaign.get("remaining_budget", 0)
+    
+    submission_details = []
+    for s in submissions:
+        submission_details.append({
+            "submission_id": s["submission_id"],
+            "influencer_id": s["influencer_id"],
+            "influencer_name": s.get("influencer_name"),
+            "status": s.get("status"),
+            "ai_status": s.get("ai_verification_status"),
+            "ai_result": s.get("ai_verification_result"),
+            "amount_earned": s.get("amount_earned", 0),
+            "screenshot_url": s.get("screenshot_url"),
+            "tracking_link": s.get("tracking_link"),
+            "clicks": s.get("clicks", 0),
+            "submitted_at": s.get("submitted_at")
+        })
+    
+    return {
+        "campaign": {
+            "campaign_id": campaign["campaign_id"],
+            "title": campaign["title"],
+            "status": campaign.get("status"),
+            "total_budget": campaign.get("total_budget", 0),
+            "remaining_budget": campaign.get("remaining_budget", 0),
+            "budget_spent": budget_spent,
+            "slots_available": campaign.get("slots_available", 0),
+            "slots_filled": campaign.get("slots_filled", 0),
+            "created_at": campaign.get("created_at"),
+            "deadline": campaign.get("deadline")
+        },
+        "summary": {
+            "total_submissions": total_subs,
+            "approved": len(approved),
+            "rejected": len(rejected),
+            "pending": len(pending),
+            "ai_approved": len(ai_approved),
+            "ai_rejected": len(ai_rejected),
+            "ai_pending": len(ai_pending),
+            "total_paid": total_paid,
+            "total_clicks": total_clicks,
+            "budget_utilization": round((budget_spent / campaign.get("total_budget", 1)) * 100, 1)
+        },
+        "submissions": submission_details
+    }
+
+# ======================== PUBLIC PORTFOLIO ========================
+
+@api_router.get("/u/{username}")
+async def get_public_portfolio(username: str):
+    """Public portfolio page by username"""
+    user = await db.users.find_one({"username": username}, {"_id": 0, "password_hash": 0, "security_answer": 0})
+    if not user:
+        inf_profile = await db.influencer_profiles.find_one({"display_name": {"$regex": f"^{username}$", "$options": "i"}}, {"_id": 0})
+        if inf_profile:
+            user = await db.users.find_one({"user_id": inf_profile["user_id"]}, {"_id": 0, "password_hash": 0, "security_answer": 0})
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    
+    uid = user["user_id"]
+    
+    if user["role"] == "influencer":
+        profile = await db.influencer_profiles.find_one({"user_id": uid}, {"_id": 0})
+        total_subs = await db.submissions.count_documents({"influencer_id": uid})
+        approved_subs = await db.submissions.count_documents({"influencer_id": uid, "status": "approved"})
+        success_rate = round((approved_subs / total_subs * 100) if total_subs > 0 else 0)
+        
+        wallet = await db.wallets.find_one({"user_id": uid}, {"_id": 0})
+        
+        completed_campaigns = await db.submissions.find({"influencer_id": uid, "status": "approved"}, {"_id": 0}).to_list(100)
+        campaign_ids = list(set(s["campaign_id"] for s in completed_campaigns))
+        campaigns = await db.campaigns.find({"campaign_id": {"$in": campaign_ids}}, {"_id": 0}).to_list(100)
+        
+        return {
+            "type": "influencer",
+            "user_id": uid,
+            "name": profile.get("display_name") or user.get("name"),
+            "username": user.get("username", username),
+            "profile_picture": profile.get("profile_picture") if profile else None,
+            "bio": profile.get("bio", "") if profile else "",
+            "follower_tier": profile.get("follower_tier") if profile else None,
+            "verified_platforms": profile.get("verified_platforms", []) if profile else [],
+            "categories": profile.get("categories", []) if profile else [],
+            "verification_status": profile.get("verification_status") if profile else "pending",
+            "social_links": {
+                "facebook": profile.get("facebook_url"),
+                "instagram": profile.get("instagram_url"),
+                "tiktok": profile.get("tiktok_url"),
+                "youtube": profile.get("youtube_url")
+            } if profile else {},
+            "stats": {
+                "total_completed": approved_subs,
+                "total_submissions": total_subs,
+                "success_rate": success_rate,
+                "total_earned": wallet.get("total_earned", 0) if wallet else 0,
+                "campaigns_worked": len(campaign_ids)
+            },
+            "completed_campaigns": [{
+                "title": c.get("title"),
+                "brand_name": c.get("brand_name"),
+                "platform": c.get("platforms", []),
+            } for c in campaigns[:10]],
+            "member_since": user.get("created_at")
+        }
+    elif user["role"] == "brand":
+        profile = await db.brand_profiles.find_one({"user_id": uid}, {"_id": 0})
+        total_campaigns = await db.campaigns.count_documents({"brand_id": uid})
+        active_campaigns = await db.campaigns.count_documents({"brand_id": uid, "status": "active"})
+        
+        return {
+            "type": "brand",
+            "user_id": uid,
+            "name": profile.get("company_name") or user.get("name"),
+            "username": user.get("username", username),
+            "profile_picture": profile.get("profile_picture") if profile else None,
+            "description": profile.get("description", "") if profile else "",
+            "website": profile.get("website") if profile else None,
+            "logo_url": profile.get("logo_url") if profile else None,
+            "stats": {
+                "total_campaigns": total_campaigns,
+                "active_campaigns": active_campaigns
+            },
+            "member_since": user.get("created_at")
+        }
+    
+    raise HTTPException(status_code=404, detail="Profile not found")
 
 @api_router.get("/brand/profile")
 async def get_brand_profile(request: Request):
@@ -1406,15 +1707,6 @@ async def get_public_campaigns():
     campaigns = await db.campaigns.find({"status": "active"}, {"_id": 0}).to_list(20)
     return campaigns
 
-@api_router.get("/track/{submission_id}")
-async def track_link(submission_id: str):
-    """Track clicks on commission links"""
-    await db.submissions.update_one(
-        {"submission_id": submission_id},
-        {"$inc": {"clicks": 1}}
-    )
-    return {"tracked": True}
-
 # ======================== PUBLIC PROFILE ROUTES ========================
 
 @api_router.get("/profile/brand/{user_id}")
@@ -1609,15 +1901,38 @@ async def verify_screenshot_ai(submission_id: str, screenshot_base64: str, campa
         # Determine approval status
         approved = result.get("is_public", False) and result.get("brand_visible", False) and result.get("confidence", 0) >= 70
         
+        new_status = "approved" if approved else "rejected"
+        
         await db.submissions.update_one(
             {"submission_id": submission_id},
             {"$set": {
-                "ai_verification_status": "approved" if approved else "rejected",
+                "ai_verification_status": new_status,
                 "ai_verification_result": result
             }}
         )
         
-        logger.info(f"AI verification complete for {submission_id}: {'approved' if approved else 'rejected'}")
+        # Auto-credit wallet if AI approved
+        if approved:
+            submission = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
+            if submission and submission.get("status") == "pending":
+                # Notify brand about AI approval for their review
+                campaign_doc = await db.campaigns.find_one({"campaign_id": campaign.get("campaign_id")}, {"_id": 0})
+                if campaign_doc:
+                    await create_notification(
+                        campaign_doc["brand_id"],
+                        "AI Verified Submission",
+                        f"A submission for '{campaign_doc['title']}' passed AI verification ({result.get('confidence', 0)}% confidence). Please review.",
+                        "submission_status"
+                    )
+                
+                await create_notification(
+                    submission["influencer_id"],
+                    "AI Verification Passed!",
+                    f"Your submission passed AI verification with {result.get('confidence', 0)}% confidence.",
+                    "submission_status"
+                )
+        
+        logger.info(f"AI verification complete for {submission_id}: {new_status}")
         
     except Exception as e:
         logger.error(f"AI verification error: {e}")

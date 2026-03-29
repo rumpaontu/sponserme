@@ -26,7 +26,8 @@ import {
   Menu,
   X,
   ChevronDown,
-  Newspaper
+  Newspaper,
+  Search
 } from 'lucide-react';
 
 const DashboardLayout = ({ children }) => {
@@ -68,6 +69,7 @@ const DashboardLayout = ({ children }) => {
         return [
           { path: '/brand', label: 'Dashboard', icon: LayoutDashboard },
           { path: '/feed', label: 'Feed', icon: Newspaper },
+          { path: '/brand/directory', label: 'Find Influencers', icon: Search },
           { path: '/brand/wallet', label: 'Wallet', icon: Wallet },
           { path: '/brand/profile', label: 'Profile', icon: User },
           { path: '/brand/campaigns', label: 'Campaigns', icon: Megaphone },

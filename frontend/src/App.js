@@ -26,6 +26,9 @@ import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
 import Feed from "@/pages/Feed";
 import Notifications from "@/pages/Notifications";
 import ForgotPassword from "@/pages/ForgotPassword";
+import InfluencerDirectory from "@/pages/brand/InfluencerDirectory";
+import CampaignAnalytics from "@/pages/brand/CampaignAnalytics";
+import PublicPortfolio from "@/pages/PublicPortfolio";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -219,6 +222,7 @@ function AppRouter() {
         </ProtectedRoute>
       } />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/u/:username" element={<PublicPortfolio />} />
       <Route path="/:role/notifications" element={
         <ProtectedRoute allowedRoles={['influencer', 'brand', 'admin']}>
           <Notifications />
@@ -274,6 +278,16 @@ function AppRouter() {
       <Route path="/brand/wallet" element={
         <ProtectedRoute allowedRoles={['brand']}>
           <BrandWallet />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/directory" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <InfluencerDirectory />
+        </ProtectedRoute>
+      } />
+      <Route path="/brand/campaigns/:campaignId/analytics" element={
+        <ProtectedRoute allowedRoles={['brand']}>
+          <CampaignAnalytics />
         </ProtectedRoute>
       } />
       

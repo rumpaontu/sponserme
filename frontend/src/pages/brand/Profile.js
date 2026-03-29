@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { Camera, Building2, Globe, Save, Image, Gift, Copy, Share2 } from 'lucide-react';
+import { Camera, Building2, Globe, Save, Image, Gift, Copy, Share2, ExternalLink } from 'lucide-react';
 
 const BrandProfile = () => {
   const { user, token, API } = useAuth();
@@ -339,6 +339,34 @@ const BrandProfile = () => {
             </CardContent>
           </Card>
         )}
+
+        {/* Public Portfolio Link */}
+        <Card className="border-zinc-200 border-l-4 border-l-[#00D2FF]" data-testid="brand-portfolio-link">
+          <CardContent className="p-6">
+            <h3 className="font-semibold text-zinc-900 mb-2 flex items-center gap-2">
+              <ExternalLink className="w-5 h-5 text-[#00D2FF]" />
+              Your Public Portfolio
+            </h3>
+            <p className="text-sm text-zinc-500 mb-3">Share this link to attract influencers!</p>
+            <div className="flex items-center gap-2">
+              <code className="text-sm text-[#00D2FF] bg-[#00D2FF]/5 px-3 py-2 rounded-lg flex-1 break-all" data-testid="brand-portfolio-url">
+                {window.location.origin}/u/{user?.username || user?.name?.toLowerCase().replace(/\s+/g, '_')}
+              </code>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const url = `${window.location.origin}/u/${user?.username || user?.name?.toLowerCase().replace(/\s+/g, '_')}`;
+                  navigator.clipboard.writeText(url);
+                  toast.success('Portfolio link copied!');
+                }}
+                data-testid="copy-brand-portfolio"
+              >
+                <Copy className="w-4 h-4 mr-1" /> Copy
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Account Info */}
         <Card className="border-zinc-200 bg-zinc-50">

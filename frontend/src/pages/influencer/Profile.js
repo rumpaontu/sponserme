@@ -9,7 +9,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User, Gift, Copy, Share2 } from 'lucide-react';
+import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User, Gift, Copy, Share2, Hash, ExternalLink } from 'lucide-react';
+
+const CATEGORIES = [
+  "Fashion", "Beauty", "Tech", "Gaming", "Food", "Fitness",
+  "Travel", "Lifestyle", "Education", "Music", "Comedy", "Business",
+  "Health", "Photography", "Art", "Sports", "Finance", "Entertainment"
+];
 
 const TikTokIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
@@ -51,6 +57,7 @@ const InfluencerProfile = () => {
             tiktok_url: data.tiktok_url || '',
             youtube_url: data.youtube_url || '',
             bio: data.bio || '',
+            categories: data.categories || [],
             verification_status: data.verification_status,
             follower_tier: data.follower_tier,
             verified_platforms: data.verified_platforms || []
@@ -99,7 +106,8 @@ const InfluencerProfile = () => {
           instagram_url: profile.instagram_url || null,
           tiktok_url: profile.tiktok_url || null,
           youtube_url: profile.youtube_url || null,
-          bio: profile.bio || null
+          bio: profile.bio || null,
+          categories: profile.categories || []
         })
       });
 
@@ -260,7 +268,7 @@ const InfluencerProfile = () => {
             <p className="text-sm text-zinc-500">Add your social media links for verification</p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               {/* Facebook */}
               <div>
                 <Label className="text-zinc-700 flex items-center gap-2">
@@ -344,6 +352,49 @@ const InfluencerProfile = () => {
           </CardContent>
         </Card>
 
+        {/* Categories / Niche */}
+        <Card className="border-zinc-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Hash className="w-5 h-5 text-[#00D2FF]" />
+              Your Niche / Expertise
+            </CardTitle>
+            <p className="text-sm text-zinc-500">Select up to 5 categories that match your content</p>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2" data-testid="categories-picker">
+              {CATEGORIES.map(cat => {
+                const selected = profile.categories?.includes(cat);
+                return (
+                  <Badge
+                    key={cat}
+                    variant={selected ? 'default' : 'outline'}
+                    className={`cursor-pointer text-sm px-3 py-1 ${
+                      selected 
+                        ? 'bg-[#6C63FF] text-white hover:bg-[#5952D4]' 
+                        : 'hover:bg-zinc-100'
+                    }`}
+                    onClick={() => {
+                      const cats = profile.categories || [];
+                      if (selected) {
+                        setProfile({ ...profile, categories: cats.filter(c => c !== cat) });
+                      } else if (cats.length < 5) {
+                        setProfile({ ...profile, categories: [...cats, cat] });
+                      } else {
+                        toast.error('Max 5 categories');
+                      }
+                    }}
+                    data-testid={`cat-${cat.toLowerCase()}`}
+                  >
+                    #{cat}
+                  </Badge>
+                );
+              })}
+            </div>
+            <p className="text-xs text-zinc-400 mt-2">{profile.categories?.length || 0}/5 selected</p>
+          </CardContent>
+        </Card>
+
         {/* Referral Link */}
         {referralStats && (
           <Card className="border-zinc-200 border-l-4 border-l-[#6C63FF]" data-testid="profile-referral-section">
@@ -412,6 +463,34 @@ const InfluencerProfile = () => {
             </CardContent>
           </Card>
         )}
+
+        {/* Public Portfolio Link */}
+        <Card className="border-zinc-200 border-l-4 border-l-[#00D2FF]" data-testid="portfolio-link-section">
+          <CardContent className="p-6">
+            <h3 className="font-semibold text-zinc-900 mb-2 flex items-center gap-2">
+              <ExternalLink className="w-5 h-5 text-[#00D2FF]" />
+              Your Public Portfolio
+            </h3>
+            <p className="text-sm text-zinc-500 mb-3">Share this link on social media to attract brands!</p>
+            <div className="flex items-center gap-2">
+              <code className="text-sm text-[#00D2FF] bg-[#00D2FF]/5 px-3 py-2 rounded-lg flex-1 break-all" data-testid="portfolio-url">
+                {window.location.origin}/u/{user?.username || user?.name?.toLowerCase().replace(/\s+/g, '_')}
+              </code>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const url = `${window.location.origin}/u/${user?.username || user?.name?.toLowerCase().replace(/\s+/g, '_')}`;
+                  navigator.clipboard.writeText(url);
+                  toast.success('Portfolio link copied!');
+                }}
+                data-testid="copy-portfolio-link"
+              >
+                <Copy className="w-4 h-4 mr-1" /> Copy
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Verification Info */}
         <Card className="border-zinc-200 bg-[#6C63FF]/5">

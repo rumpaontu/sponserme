@@ -17,7 +17,8 @@ import {
   Clock,
   Facebook,
   Instagram,
-  Youtube
+  Youtube,
+  BarChart3
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -205,6 +206,15 @@ const BrandCampaigns = () => {
                     </div>
                   </div>
 
+                  {/* Actions */}
+                  <div className="flex gap-2 mt-3">
+                    <Link to={`/brand/campaigns/${campaign.campaign_id}/analytics`} className="flex-1">
+                      <Button variant="outline" className="w-full" size="sm" data-testid={`analytics-btn-${campaign.campaign_id}`}>
+                        <BarChart3 className="w-4 h-4 mr-1" />
+                        Analytics
+                      </Button>
+                    </Link>
+
                   {/* View Submissions */}
                   <Dialog onOpenChange={(open) => {
                     if (open) {
@@ -213,9 +223,9 @@ const BrandCampaigns = () => {
                     }
                   }}>
                     <DialogTrigger asChild>
-                      <Button variant="outline" className="w-full mt-4" data-testid={`view-submissions-${campaign.campaign_id}`}>
-                        <Eye className="w-4 h-4 mr-2" />
-                        View Submissions ({campaign.slots_filled})
+                      <Button variant="outline" className="flex-1" size="sm" data-testid={`view-submissions-${campaign.campaign_id}`}>
+                        <Eye className="w-4 h-4 mr-1" />
+                        Submissions ({campaign.slots_filled})
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="max-w-2xl">
@@ -288,6 +298,7 @@ const BrandCampaigns = () => {
                       </div>
                     </DialogContent>
                   </Dialog>
+                  </div>
                 </CardContent>
               </Card>
             ))}
