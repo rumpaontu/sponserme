@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import { 
   Megaphone, 
   Users, 
-  DollarSign, 
+  Banknote,
   TrendingUp,
   PlusCircle,
   ArrowRight,
@@ -92,7 +92,7 @@ const BrandDashboard = () => {
     { 
       label: 'Total Spent', 
       value: `৳${stats.totalSpent.toFixed(2)}`, 
-      icon: DollarSign,
+      icon: Banknote,
       color: 'text-[#F59E0B]',
       bg: 'bg-[#F59E0B]/10'
     }

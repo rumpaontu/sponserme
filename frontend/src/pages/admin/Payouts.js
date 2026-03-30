@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { 
-  DollarSign, 
+  Banknote, 
   CheckCircle2, 
   XCircle,
   Clock,
@@ -102,7 +102,7 @@ const AdminPayouts = () => {
                   <div key={w.withdrawal_id} className="flex items-center justify-between p-4 bg-yellow-50 rounded-xl border border-yellow-200">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center">
-                        <DollarSign className="w-6 h-6 text-yellow-600" />
+                        <Banknote className="w-6 h-6 text-yellow-600" />
                       </div>
                       <div>
                         <p className="font-semibold text-zinc-900">{w.user_name}</p>

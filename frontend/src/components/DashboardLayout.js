@@ -19,7 +19,7 @@ import {
   Megaphone,
   PlusCircle,
   Users,
-  DollarSign,
+  Banknote,
   CreditCard,
   Bell,
   LogOut,
@@ -96,8 +96,9 @@ const DashboardLayout = ({ children }) => {
           { path: '/admin/task-review', label: 'Task Review', icon: ClipboardCheck },
           { path: '/admin/users', label: 'User Management', icon: UserCog },
           { path: '/admin/composer', label: 'Broadcast', icon: Send },
-          { path: '/admin/finance', label: 'Finance', icon: DollarSign },
+          { path: '/admin/finance', label: 'Finance', icon: Banknote },
           { path: '/admin/payouts', label: 'Payouts', icon: CreditCard },
+          { path: '/admin/payment-settings', label: 'Payment Methods', icon: Wallet },
         ];
       default:
         return [];

@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { 
-  DollarSign, 
+  Banknote, 
   TrendingUp, 
   Wallet,
   Save,
@@ -401,7 +401,7 @@ const AdminFinance = () => {
                         <div className="flex items-start justify-between">
                           <div className="flex items-start gap-4">
                             <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center shrink-0">
-                              <DollarSign className="w-6 h-6 text-yellow-600" />
+                              <Banknote className="w-6 h-6 text-yellow-600" />
                             </div>
                             <div>
                               <p className="font-semibold text-zinc-900">{d.user_name}</p>

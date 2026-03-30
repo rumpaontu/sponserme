@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { 
-  Megaphone, Target, DollarSign,
+  Megaphone, Target, Banknote,
   Loader2, Facebook, Instagram, Youtube, ArrowLeft,
   Wallet, Link2, Upload, Image as ImageIcon, X
 } from 'lucide-react';
@@ -288,7 +288,7 @@ const CreateCampaign = () => {
           {/* Payment */}
           <Card className="border-zinc-200">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><DollarSign className="w-5 h-5 text-[#6C63FF]" /> Payment Model</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Banknote className="w-5 h-5 text-[#6C63FF]" /> Payment Model</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid grid-cols-2 gap-4">

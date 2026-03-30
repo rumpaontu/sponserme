@@ -6,7 +6,7 @@ import {
   Sparkles, 
   TrendingUp, 
   Users, 
-  DollarSign, 
+  Banknote, 
   Target, 
   Shield, 
   ArrowRight,
@@ -40,7 +40,7 @@ const Landing = () => {
       description: "Screenshot verification powered by AI ensures authentic engagement."
     },
     {
-      icon: <DollarSign className="w-6 h-6" />,
+      icon: <Banknote className="w-6 h-6" />,
       title: "Dual Payment Models",
       description: "Choose between fixed pay per post or commission-based earnings."
     },

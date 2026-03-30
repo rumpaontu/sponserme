@@ -11,62 +11,39 @@ import { toast } from 'sonner';
 import { 
   Wallet, ArrowUpCircle, Clock, CheckCircle2, XCircle,
   Copy, Loader2, Lock, TrendingUp, Gift, Share2,
-  Users, ArrowRight, ArrowLeft, Upload, Image as ImageIcon
+  Users, ArrowRight, ArrowLeft, Upload, Image as ImageIcon, CreditCard
 } from 'lucide-react';
 
 const PaymentMethodCard = ({ method, selected, onClick }) => {
-  const configs = {
-    bkash: {
-      name: 'bKash',
-      color: 'from-[#E2136E] to-[#C00C59]',
-      selectedBorder: 'border-[#E2136E]',
-      selectedBg: 'bg-[#E2136E]/5',
-      textColor: 'text-[#E2136E]',
-      letter: 'b',
-      accent: '#E2136E'
-    },
-    nagad: {
-      name: 'Nagad',
-      color: 'from-[#F6921E] to-[#E57E0C]',
-      selectedBorder: 'border-[#F6921E]',
-      selectedBg: 'bg-[#F6921E]/5',
-      textColor: 'text-[#F6921E]',
-      letter: 'N',
-      accent: '#F6921E'
-    },
-    rocket: {
-      name: 'Rocket',
-      color: 'from-[#8B2D8B] to-[#6B1D6B]',
-      selectedBorder: 'border-[#8B2D8B]',
-      selectedBg: 'bg-[#8B2D8B]/5',
-      textColor: 'text-[#8B2D8B]',
-      letter: 'R',
-      accent: '#8B2D8B'
-    }
-  };
-  const c = configs[method];
-  const isSelected = selected === method;
+  const isSelected = selected === method.method_id;
+  const logoSrc = method.logo_url ? (
+    method.logo_url.startsWith('http') ? method.logo_url : `${process.env.REACT_APP_BACKEND_URL?.replace('/api', '') || ''}${method.logo_url}`
+  ) : null;
 
   return (
     <button
       type="button"
       onClick={() => onClick(method)}
       className={`relative p-4 rounded-2xl border-2 transition-all text-left group ${
-        isSelected ? `${c.selectedBorder} ${c.selectedBg} shadow-sm` : 'border-zinc-200 hover:border-zinc-300'
+        isSelected ? 'border-[#6C63FF] bg-[#6C63FF]/5 shadow-sm' : 'border-zinc-200 hover:border-zinc-300'
       }`}
-      data-testid={`method-${method}`}
+      data-testid={`method-${method.method_id}`}
     >
       <div className="flex items-center gap-3">
-        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${c.color} flex items-center justify-center text-white font-bold text-xl shadow-lg`}>
-          {c.letter}
-        </div>
+        {logoSrc ? (
+          <img src={logoSrc} alt={method.name} className="w-12 h-12 rounded-xl object-contain border border-zinc-100" />
+        ) : (
+          <div className="w-12 h-12 rounded-xl bg-[#6C63FF]/10 flex items-center justify-center text-[#6C63FF] font-bold text-xl">
+            {method.name.charAt(0)}
+          </div>
+        )}
         <div>
-          <p className={`font-bold text-base ${isSelected ? c.textColor : 'text-zinc-900'}`}>{c.name}</p>
-          <p className="text-xs text-zinc-500">Mobile Banking</p>
+          <p className={`font-bold text-base ${isSelected ? 'text-[#6C63FF]' : 'text-zinc-900'}`}>{method.name}</p>
+          <p className="text-xs text-zinc-500 capitalize">{method.account_type || 'Mobile Banking'}</p>
         </div>
       </div>
       {isSelected && (
-        <div className={`absolute top-2 right-2 w-5 h-5 rounded-full bg-gradient-to-br ${c.color} flex items-center justify-center`}>
+        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#6C63FF] flex items-center justify-center">
           <CheckCircle2 className="w-3.5 h-3.5 text-white" />
         </div>
       )}
@@ -84,9 +61,10 @@ const BrandWallet = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState([]);
+  const [selectedMethod, setSelectedMethod] = useState(null);
   const [depositData, setDepositData] = useState({
     amount: '',
-    payment_method: 'bkash',
     transaction_id: '',
     screenshot_url: ''
   });
@@ -97,14 +75,20 @@ const BrandWallet = () => {
   const fetchData = async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [walletRes, depositsRes, referralRes] = await Promise.all([
+      const [walletRes, depositsRes, referralRes, methodsRes] = await Promise.all([
         fetch(`${API}/brand/wallet`, { headers }),
         fetch(`${API}/brand/deposits`, { headers }),
-        fetch(`${API}/referral/stats`, { headers })
+        fetch(`${API}/referral/stats`, { headers }),
+        fetch(`${API.replace('/api', '/api')}/payment-methods/active`)
       ]);
       if (walletRes.ok) setWallet(await walletRes.json());
       if (depositsRes.ok) setDeposits(await depositsRes.json());
       if (referralRes.ok) setReferralStats(await referralRes.json());
+      if (methodsRes.ok) {
+        const m = await methodsRes.json();
+        setPaymentMethods(m);
+        if (m.length > 0) setSelectedMethod(m[0]);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -139,7 +123,7 @@ const BrandWallet = () => {
   };
 
   const handleDeposit = async () => {
-    if (!depositData.amount || !depositData.transaction_id) {
+    if (!depositData.amount || !depositData.transaction_id || !selectedMethod) {
       toast.error('Please fill all required fields');
       return;
     }
@@ -150,7 +134,7 @@ const BrandWallet = () => {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           amount: parseFloat(depositData.amount),
-          payment_method: depositData.payment_method,
+          payment_method: selectedMethod.name,
           transaction_id: depositData.transaction_id,
           screenshot_url: depositData.screenshot_url || null
         })
@@ -159,7 +143,7 @@ const BrandWallet = () => {
         toast.success('Deposit request submitted! Admin will verify and approve.');
         setDialogOpen(false);
         setStep(1);
-        setDepositData({ amount: '', payment_method: 'bkash', transaction_id: '', screenshot_url: '' });
+        setDepositData({ amount: '', transaction_id: '', screenshot_url: '' });
         fetchData();
       } else {
         const error = await res.json();
@@ -177,18 +161,7 @@ const BrandWallet = () => {
     toast.success('Number copied!');
   };
 
-  const getPaymentNumber = () => {
-    if (!wallet?.payment_info) return '';
-    const map = { bkash: wallet.payment_info.bkash_number, nagad: wallet.payment_info.nagad_number, rocket: wallet.payment_info.rocket_number };
-    return map[depositData.payment_method] || '';
-  };
-
-  const methodColors = {
-    bkash: { border: 'border-[#E2136E]', text: 'text-[#E2136E]', bg: 'bg-[#E2136E]/10' },
-    nagad: { border: 'border-[#F6921E]', text: 'text-[#F6921E]', bg: 'bg-[#F6921E]/10' },
-    rocket: { border: 'border-[#8B2D8B]', text: 'text-[#8B2D8B]', bg: 'bg-[#8B2D8B]/10' },
-  };
-  const mc = methodColors[depositData.payment_method] || methodColors.bkash;
+  const noMethodsAvailable = paymentMethods.length === 0;
 
   if (loading) {
     return (
@@ -250,54 +223,65 @@ const BrandWallet = () => {
                 {/* Step 1: Select Method */}
                 {step === 1 && (
                   <div className="space-y-4">
-                    <div className="grid gap-3">
-                      {['bkash', 'nagad', 'rocket'].map(method => (
-                        <PaymentMethodCard
-                          key={method}
-                          method={method}
-                          selected={depositData.payment_method}
-                          onClick={(m) => setDepositData({ ...depositData, payment_method: m })}
-                        />
-                      ))}
-                    </div>
-                    <div>
-                      <Label>Amount (৳)</Label>
-                      <Input
-                        type="number"
-                        placeholder="Enter amount"
-                        value={depositData.amount}
-                        onChange={(e) => setDepositData({ ...depositData, amount: e.target.value })}
-                        className="mt-1 text-lg"
-                        data-testid="deposit-amount-input"
-                      />
-                    </div>
-                    <Button
-                      className="w-full bg-[#6C63FF] hover:bg-[#5952D4]"
-                      disabled={!depositData.amount || parseFloat(depositData.amount) <= 0}
-                      onClick={() => setStep(2)}
-                      data-testid="next-step-2"
-                    >
-                      Continue
-                      <ArrowRight className="w-4 h-4 ml-2" />
-                    </Button>
+                    {noMethodsAvailable ? (
+                      <div className="p-6 text-center bg-zinc-50 rounded-xl">
+                        <CreditCard className="w-12 h-12 text-zinc-300 mx-auto mb-3" />
+                        <p className="font-medium text-zinc-700">Deposit is temporarily unavailable</p>
+                        <p className="text-sm text-zinc-500 mt-1">Please try again later.</p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid gap-3">
+                          {paymentMethods.map(method => (
+                            <PaymentMethodCard
+                              key={method.method_id}
+                              method={method}
+                              selected={selectedMethod?.method_id}
+                              onClick={(m) => setSelectedMethod(m)}
+                            />
+                          ))}
+                        </div>
+                        <div>
+                          <Label>Amount (৳)</Label>
+                          <Input
+                            type="number"
+                            placeholder="Enter amount"
+                            value={depositData.amount}
+                            onChange={(e) => setDepositData({ ...depositData, amount: e.target.value })}
+                            className="mt-1 text-lg"
+                            data-testid="deposit-amount-input"
+                          />
+                        </div>
+                        <Button
+                          className="w-full bg-[#6C63FF] hover:bg-[#5952D4]"
+                          disabled={!depositData.amount || parseFloat(depositData.amount) <= 0 || !selectedMethod}
+                          onClick={() => setStep(2)}
+                          data-testid="next-step-2"
+                        >
+                          Continue
+                          <ArrowRight className="w-4 h-4 ml-2" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 )}
 
                 {/* Step 2: See Number & Send Money */}
-                {step === 2 && (
+                {step === 2 && selectedMethod && (
                   <div className="space-y-4">
-                    <div className={`p-5 rounded-2xl ${mc.bg} border ${mc.border}`}>
+                    <div className="p-5 rounded-2xl bg-[#6C63FF]/5 border border-[#6C63FF]/20">
                       <p className="text-sm text-zinc-600 mb-1">
-                        Send <span className="font-bold text-zinc-900">৳{parseFloat(depositData.amount).toLocaleString()}</span> to this {depositData.payment_method.toUpperCase()} number:
+                        Send <span className="font-bold text-zinc-900">৳{parseFloat(depositData.amount).toLocaleString()}</span> to this {selectedMethod.name} number:
                       </p>
                       <div className="flex items-center justify-between mt-2">
-                        <span className={`text-2xl font-bold tracking-wider ${mc.text}`}>
-                          {getPaymentNumber()}
+                        <span className="text-2xl font-bold tracking-wider text-[#6C63FF]">
+                          {selectedMethod.account_number}
                         </span>
-                        <Button variant="ghost" size="sm" onClick={() => copyNumber(getPaymentNumber())} className="hover:bg-white/50">
+                        <Button variant="ghost" size="sm" onClick={() => copyNumber(selectedMethod.account_number)} className="hover:bg-white/50">
                           <Copy className="w-4 h-4" />
                         </Button>
                       </div>
+                      <p className="text-xs text-zinc-500 mt-1 capitalize">Account Type: {selectedMethod.account_type || 'Personal'}</p>
                     </div>
                     <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
                       <p className="text-sm text-amber-800 font-medium">Important:</p>
@@ -371,7 +355,7 @@ const BrandWallet = () => {
                       )}
                     </div>
                     <div className="p-4 bg-zinc-50 rounded-xl space-y-1 text-sm">
-                      <div className="flex justify-between"><span className="text-zinc-500">Method</span><span className="font-medium capitalize">{depositData.payment_method}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Method</span><span className="font-medium">{selectedMethod?.name}</span></div>
                       <div className="flex justify-between"><span className="text-zinc-500">Amount</span><span className="font-bold">৳{parseFloat(depositData.amount || 0).toLocaleString()}</span></div>
                     </div>
                     <div className="flex gap-3">

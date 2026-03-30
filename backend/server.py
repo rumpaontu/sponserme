@@ -239,7 +239,7 @@ class DepositRequest(BaseModel):
 
 class DepositCreate(BaseModel):
     amount: float
-    payment_method: Literal["bkash", "nagad", "rocket"]
+    payment_method: str
     transaction_id: str
     screenshot_url: Optional[str] = None
 
@@ -303,6 +303,20 @@ class UserAccountAction(BaseModel):
 class PushSubscription(BaseModel):
     endpoint: str
     keys: dict
+
+class PaymentMethodCreate(BaseModel):
+    name: str
+    account_number: str
+    account_type: Literal["personal", "agent", "merchant"]
+    logo_url: Optional[str] = None
+    is_active: bool = True
+
+class PaymentMethodUpdate(BaseModel):
+    name: Optional[str] = None
+    account_number: Optional[str] = None
+    account_type: Optional[Literal["personal", "agent", "merchant"]] = None
+    logo_url: Optional[str] = None
+    is_active: Optional[bool] = None
 
 # ======================== AUTH HELPERS ========================
 
@@ -1717,7 +1731,7 @@ async def process_withdrawal(withdrawal_id: str, request: Request):
         await create_notification(
             withdrawal["user_id"],
             "Withdrawal Processed!",
-            f"${withdrawal['amount']:.2f} has been sent to your {withdrawal['payment_method']}.",
+            f"৳{withdrawal['amount']:.2f} has been sent to your {withdrawal['payment_method']}.",
             "payout"
         )
     else:
@@ -1732,7 +1746,7 @@ async def process_withdrawal(withdrawal_id: str, request: Request):
         await create_notification(
             withdrawal["user_id"],
             "Withdrawal Rejected",
-            f"Your withdrawal of ${withdrawal['amount']:.2f} was rejected. Balance refunded.",
+            f"Your withdrawal of ৳{withdrawal['amount']:.2f} was rejected. Balance refunded.",
             "payout"
         )
     
@@ -1960,6 +1974,64 @@ async def push_unsubscribe(request: Request):
     body = await request.json()
     await db.push_subscriptions.delete_one({"endpoint": body.get("endpoint"), "user_id": user["user_id"]})
     return {"message": "Unsubscribed"}
+
+# ======================== ADMIN PAYMENT METHODS MANAGEMENT ========================
+
+@api_router.get("/admin/payment-methods")
+async def get_payment_methods_admin(request: Request):
+    """Admin: get all payment methods including disabled"""
+    await require_role(request, ["admin"])
+    methods = await db.payment_methods.find({}, {"_id": 0}).sort("created_at", 1).to_list(50)
+    return methods
+
+@api_router.post("/admin/payment-methods")
+async def create_payment_method(data: PaymentMethodCreate, request: Request):
+    await require_role(request, ["admin"])
+    method_id = f"pm_{uuid.uuid4().hex[:12]}"
+    doc = {
+        "method_id": method_id,
+        "name": data.name,
+        "slug": data.name.lower().replace(" ", "_"),
+        "account_number": data.account_number,
+        "account_type": data.account_type,
+        "logo_url": data.logo_url,
+        "is_active": data.is_active,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.payment_methods.insert_one(doc)
+    return {"message": "Payment method created", "method_id": method_id}
+
+@api_router.put("/admin/payment-methods/{method_id}")
+async def update_payment_method(method_id: str, data: PaymentMethodUpdate, request: Request):
+    await require_role(request, ["admin"])
+    update_fields = {k: v for k, v in data.dict().items() if v is not None}
+    if not update_fields:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if "name" in update_fields:
+        update_fields["slug"] = update_fields["name"].lower().replace(" ", "_")
+    result = await db.payment_methods.update_one(
+        {"method_id": method_id},
+        {"$set": update_fields}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Method not found")
+    return {"message": "Payment method updated"}
+
+@api_router.delete("/admin/payment-methods/{method_id}")
+async def delete_payment_method(method_id: str, request: Request):
+    await require_role(request, ["admin"])
+    result = await db.payment_methods.delete_one({"method_id": method_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Method not found")
+    return {"message": "Payment method deleted"}
+
+@api_router.get("/payment-methods/active")
+async def get_active_payment_methods():
+    """Public: get only active payment methods for deposit page"""
+    methods = await db.payment_methods.find({"is_active": True}, {"_id": 0}).sort("created_at", 1).to_list(50)
+    return methods
 
 # ======================== ADMIN TASK REVIEW (Manual Verification) ========================
 
@@ -2516,6 +2588,16 @@ async def startup_event():
         {"brand_status": {"$exists": False}},
         {"$set": {"brand_status": "approved"}}
     )
+    
+    # Seed default payment methods if none exist
+    pm_count = await db.payment_methods.count_documents({})
+    if pm_count == 0:
+        default_methods = [
+            {"method_id": "pm_bkash", "name": "bKash", "slug": "bkash", "account_number": "01XXXXXXXXX", "account_type": "personal", "logo_url": None, "is_active": True, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()},
+            {"method_id": "pm_nagad", "name": "Nagad", "slug": "nagad", "account_number": "01XXXXXXXXX", "account_type": "personal", "logo_url": None, "is_active": True, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()},
+            {"method_id": "pm_rocket", "name": "Rocket", "slug": "rocket", "account_number": "01XXXXXXXXX", "account_type": "personal", "logo_url": None, "is_active": True, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()},
+        ]
+        await db.payment_methods.insert_many(default_methods)
 
 # Include the router
 # ======================== SOCIAL FEED ========================

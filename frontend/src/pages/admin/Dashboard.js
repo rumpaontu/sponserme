@@ -4,7 +4,7 @@ import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from 'react-router-dom';
 import { 
-  Users, Megaphone, DollarSign, TrendingUp, Clock,
+  Users, Megaphone, Banknote, TrendingUp, Clock,
   ArrowRight, Building2, ShieldAlert, Send, UserCog, ShieldCheck
 } from 'lucide-react';
 
@@ -99,7 +99,7 @@ const AdminDashboard = () => {
       to: '/admin/payouts',
       label: 'Pending Payouts',
       count: `৳${finance?.pending_payouts?.toFixed(0) || '0'}`,
-      icon: DollarSign,
+      icon: Banknote,
       iconBg: 'bg-blue-100',
       iconColor: 'text-blue-600',
       countColor: 'text-[#00D2FF]',

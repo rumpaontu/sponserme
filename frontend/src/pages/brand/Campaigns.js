@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { 
   PlusCircle, 
   Users, 
-  DollarSign, 
+  Banknote, 
   Eye,
   CheckCircle2,
   XCircle,
@@ -183,7 +183,7 @@ const BrandCampaigns = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-zinc-400" />
+                      <Banknote className="w-4 h-4 text-zinc-400" />
                       <span className="text-sm text-zinc-700">
                         {campaign.payment_model === 'fixed' 
                           ? `৳${campaign.fixed_pay_amount}` 

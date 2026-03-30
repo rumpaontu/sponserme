@@ -12,7 +12,7 @@ import {
   Calendar, 
   Megaphone, 
   Users, 
-  DollarSign,
+  Banknote,
   CheckCircle2,
   ArrowLeft,
   ExternalLink
@@ -145,7 +145,7 @@ const BrandPublicProfile = () => {
           </Card>
           <Card className="border-zinc-200">
             <CardContent className="p-6 text-center">
-              <DollarSign className="w-8 h-8 text-[#F59E0B] mx-auto mb-2" />
+              <Banknote className="w-8 h-8 text-[#F59E0B] mx-auto mb-2" />
               <p className="text-3xl font-bold text-zinc-900">৳{profile.stats.total_budget_spent.toFixed(0)}</p>
               <p className="text-sm text-zinc-500">Total Spent</p>
             </CardContent>

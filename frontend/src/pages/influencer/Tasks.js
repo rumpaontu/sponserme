@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { 
   Facebook, Instagram, Youtube, Upload, Clock, CheckCircle2, XCircle,
-  DollarSign, Link2, Image as ImageIcon, Loader2, Lock, ExternalLink, Eye, Download
+  Banknote, Link2, Image as ImageIcon, Loader2, Lock, ExternalLink, Eye, Download
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -221,7 +221,7 @@ const InfluencerTasks = () => {
                     {/* Payment Info */}
                     <div className="flex items-center justify-between py-3 border-t border-zinc-100">
                       <div className="flex items-center gap-2 text-zinc-700">
-                        <DollarSign className="w-4 h-4" />
+                        <Banknote className="w-4 h-4" />
                         <span className="font-semibold">
                           {task.payment_model === 'fixed' ? `৳${task.fixed_pay_amount}` : `${task.commission_percentage}%`}
                         </span>
