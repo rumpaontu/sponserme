@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useNavigate, Link } from 'react-router-dom';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { 
   Megaphone, Target, Banknote,
   Loader2, Facebook, Instagram, Youtube, ArrowLeft,
@@ -214,7 +214,7 @@ const CreateCampaign = () => {
                 {formData.campaign_image_url ? (
                   <div className="mt-2 relative group">
                     <img
-                      src={formData.campaign_image_url.startsWith('http') ? formData.campaign_image_url : `${API.replace('/api', '')}${formData.campaign_image_url}`}
+                      src={getUploadUrl(formData.campaign_image_url, API)}
                       alt="Campaign asset"
                       className="w-full max-h-48 object-contain rounded-xl border-2 border-green-200 bg-green-50"
                     />

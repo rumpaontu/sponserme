@@ -39,10 +39,10 @@ VAPID_CLAIMS_EMAIL = os.environ.get('VAPID_CLAIMS_EMAIL', 'admin@sponsorme.com')
 # Create the main app
 app = FastAPI(title="SponsorMe API")
 
-# Serve uploaded files
+# Serve uploaded files (under /api/uploads for ingress compatibility)
 UPLOAD_DIR = ROOT_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+app.mount("/api/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -1427,7 +1427,7 @@ async def upload_image(request: Request, file: UploadFile = File(...)):
     with open(filepath, "wb") as f:
         f.write(contents)
     
-    file_url = f"/uploads/{filename}"
+    file_url = f"/api/uploads/{filename}"
     return {"url": file_url, "filename": filename}
 
 # ======================== LINK TRACKING ========================

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { 
   Facebook, Instagram, Youtube, Upload, Clock, CheckCircle2, XCircle,
   Banknote, Link2, Image as ImageIcon, Loader2, Lock, ExternalLink, Eye, Download
@@ -108,7 +108,7 @@ const InfluencerTasks = () => {
 
   const getImgUrl = (url) => {
     if (!url) return null;
-    return url.startsWith('http') ? url : `${API.replace('/api', '')}${url}`;
+    return getUploadUrl(url, API);
   };
 
   if (loading) {

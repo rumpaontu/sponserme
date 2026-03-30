@@ -7,18 +7,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { 
   Wallet, ArrowUpCircle, Clock, CheckCircle2, XCircle,
   Copy, Loader2, Lock, TrendingUp, Gift, Share2,
   Users, ArrowRight, ArrowLeft, Upload, Image as ImageIcon, CreditCard
 } from 'lucide-react';
 
-const PaymentMethodCard = ({ method, selected, onClick }) => {
+const PaymentMethodCard = ({ method, selected, onClick, apiBase }) => {
   const isSelected = selected === method.method_id;
-  const logoSrc = method.logo_url ? (
-    method.logo_url.startsWith('http') ? method.logo_url : `${process.env.REACT_APP_BACKEND_URL?.replace('/api', '') || ''}${method.logo_url}`
-  ) : null;
+  const logoSrc = getUploadUrl(method.logo_url, apiBase);
 
   return (
     <button
@@ -79,7 +77,7 @@ const BrandWallet = () => {
         fetch(`${API}/brand/wallet`, { headers }),
         fetch(`${API}/brand/deposits`, { headers }),
         fetch(`${API}/referral/stats`, { headers }),
-        fetch(`${API.replace('/api', '/api')}/payment-methods/active`)
+        fetch(`${API}/payment-methods/active`)
       ]);
       if (walletRes.ok) setWallet(await walletRes.json());
       if (depositsRes.ok) setDeposits(await depositsRes.json());
@@ -238,6 +236,7 @@ const BrandWallet = () => {
                               method={method}
                               selected={selectedMethod?.method_id}
                               onClick={(m) => setSelectedMethod(m)}
+                              apiBase={API}
                             />
                           ))}
                         </div>
@@ -321,7 +320,7 @@ const BrandWallet = () => {
                       {depositData.screenshot_url ? (
                         <div className="mt-2 relative group">
                           <img
-                            src={depositData.screenshot_url.startsWith('http') ? depositData.screenshot_url : `${API.replace('/api', '')}${depositData.screenshot_url}`}
+                            src={getUploadUrl(depositData.screenshot_url, API)}
                             alt="Payment screenshot"
                             className="w-full max-h-48 object-contain rounded-xl border-2 border-green-200 bg-green-50"
                           />

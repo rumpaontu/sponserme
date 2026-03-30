@@ -4,7 +4,7 @@ import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import {
   CheckCircle2, XCircle, ExternalLink, Image as ImageIcon,
   Clock, User, Eye, X, ChevronRight, Link2, FileText
@@ -58,7 +58,7 @@ const AdminTaskReview = () => {
   const getImageSrc = (sub) => {
     if (sub.screenshot_url) {
       if (sub.screenshot_url.startsWith('http')) return sub.screenshot_url;
-      return `${API.replace('/api', '')}${sub.screenshot_url}`;
+      return getUploadUrl(sub.screenshot_url, API);
     }
     if (sub.screenshot_base64) return `data:image/png;base64,${sub.screenshot_base64}`;
     return null;
@@ -96,9 +96,7 @@ const AdminTaskReview = () => {
           <div className="space-y-6">
             {queue.map((sub) => {
               const imgSrc = getImageSrc(sub);
-              const campaignImgSrc = sub.campaign_image_url ? (
-                sub.campaign_image_url.startsWith('http') ? sub.campaign_image_url : `${API.replace('/api', '')}${sub.campaign_image_url}`
-              ) : null;
+              const campaignImgSrc = getUploadUrl(sub.campaign_image_url, API);
 
               return (
                 <Card key={sub.submission_id} className="border-zinc-200 overflow-hidden" data-testid={`review-card-${sub.submission_id}`}>

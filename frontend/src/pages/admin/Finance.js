@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { 
   Banknote, 
   TrendingUp, 
@@ -393,9 +393,7 @@ const AdminFinance = () => {
                 ) : (
                   <div className="space-y-3">
                     {pendingDeposits.map((d) => {
-                      const screenshotSrc = d.screenshot_url ? (
-                        d.screenshot_url.startsWith('http') ? d.screenshot_url : `${API.replace('/api', '')}${d.screenshot_url}`
-                      ) : null;
+                      const screenshotSrc = getUploadUrl(d.screenshot_url, API);
                       return (
                       <div key={d.deposit_id} className="p-4 bg-yellow-50 rounded-xl border border-yellow-200">
                         <div className="flex items-start justify-between">

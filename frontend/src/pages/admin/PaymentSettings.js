@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import {
   Plus, Pencil, Trash2, Upload, Loader2, CreditCard, Image as ImageIcon,
   CheckCircle2, XCircle, X
@@ -143,7 +143,7 @@ const AdminPaymentSettings = () => {
 
   const getLogoSrc = (url) => {
     if (!url) return null;
-    return url.startsWith('http') ? url : `${API.replace('/api', '')}${url}`;
+    return getUploadUrl(url, API);
   };
 
   if (loading) {
