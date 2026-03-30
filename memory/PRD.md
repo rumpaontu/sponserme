@@ -101,6 +101,16 @@
   - Clean "Assign Tier & Approve" footer section
 - Backend enriched to include `username`, `profile_picture`, and `categories` in verification queue API
 
+### Phase 7 - Admin Dashboard Upgrade & Push Notifications (DONE - Mar 2026)
+- **Redesigned Admin Dashboard** — quick action cards with live counts for Influencer Approval, Brand Approval, User Management, Broadcast, Revenue, Payouts
+- **Brand Approval System** — dedicated approval queue for new brand signups (`brand_status: pending/approved/rejected`), backfilled existing brands as approved
+- **User Management** — full user table with search, role/status filters, Suspend/Unsuspend/Delete actions with confirmation dialogs
+- **Suspended users blocked from login** (403 response)
+- **Notification Composer** — admin can broadcast messages to All Users, Influencers Only, Brands Only, or Individual User with search, confirmation dialog, and sent history
+- **Web Push Notifications** — VAPID key-based push subscriptions, service worker (`sw-push.js`), auto-subscribe on login, push delivery via `pywebpush`
+- **Sound Alerts** — premium synthesized ping sound (Web Audio API, zero-file) plays when new notifications arrive (15s polling)
+- **Updated Sidebar** — 7 admin nav items: Dashboard, Influencer Approval, Brand Approval, User Management, Broadcast, Finance, Payouts
+
 ---
 
 ## Pending / Upcoming Tasks
@@ -113,6 +123,12 @@
 - Email notifications for task matching
 - Influencer receive emails when campaigns match their tier
 - Requires user's SendGrid API key
+
+### P2 - Additional Features (NOT STARTED)
+- Link Tracking frontend integration for Commission/Affiliate Model
+- In-app messaging between Brand & Influencer
+- Video post support in Social Feed
+- Trending posts section in Social Feed
 
 ---
 
