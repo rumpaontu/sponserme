@@ -31,7 +31,8 @@ import {
   ShieldCheck,
   Building2,
   Send,
-  UserCog
+  UserCog,
+  ClipboardCheck
 } from 'lucide-react';
 import { playNotificationSound } from '@/utils/notificationSound';
 
@@ -92,6 +93,7 @@ const DashboardLayout = ({ children }) => {
           { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
           { path: '/admin/verification', label: 'Influencer Approval', icon: ShieldCheck },
           { path: '/admin/brand-approval', label: 'Brand Approval', icon: Building2 },
+          { path: '/admin/task-review', label: 'Task Review', icon: ClipboardCheck },
           { path: '/admin/users', label: 'User Management', icon: UserCog },
           { path: '/admin/composer', label: 'Broadcast', icon: Send },
           { path: '/admin/finance', label: 'Finance', icon: DollarSign },

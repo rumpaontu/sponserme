@@ -135,6 +135,8 @@ class CampaignCreate(BaseModel):
     title: str
     description: str
     brand_logo_url: Optional[str] = None
+    target_link: Optional[str] = None
+    campaign_image_url: Optional[str] = None
     platforms: List[Literal["facebook", "instagram", "tiktok", "youtube"]]
     min_follower_tier: Literal["1k+", "5k+", "10k+", "50k+", "100k+"]
     payment_model: Literal["fixed", "commission"]
@@ -239,6 +241,7 @@ class DepositCreate(BaseModel):
     amount: float
     payment_method: Literal["bkash", "nagad", "rocket"]
     transaction_id: str
+    screenshot_url: Optional[str] = None
 
 class WithdrawalRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -696,16 +699,16 @@ async def submit_task(data: TaskSubmissionCreate, request: Request, background_t
         {"$inc": {"slots_filled": 1}}
     )
     
-    # Schedule AI verification if screenshot provided
-    if data.screenshot_base64:
-        background_tasks.add_task(verify_screenshot_ai, submission_id, data.screenshot_base64, campaign)
-    elif data.screenshot_url:
-        # Read the uploaded file and convert to base64 for AI
-        file_path = UPLOAD_DIR / data.screenshot_url.split("/")[-1]
-        if file_path.exists():
-            with open(file_path, "rb") as f:
-                img_b64 = base64.b64encode(f.read()).decode("utf-8")
-            background_tasks.add_task(verify_screenshot_ai, submission_id, img_b64, campaign)
+    # Manual admin verification mode — AI verification disabled
+    # Notify admin about new submission for review
+    admins = await db.users.find({"role": "admin"}, {"_id": 0, "user_id": 1}).to_list(10)
+    for admin in admins:
+        await create_notification(
+            admin["user_id"],
+            "New Task Submission",
+            f"{user['name']} submitted proof for '{campaign['title']}'. Review in Task Review.",
+            "submission"
+        )
     
     return {"submission_id": submission_id, "tracking_link": tracking_link, "status": "pending"}
 
@@ -1052,6 +1055,8 @@ async def create_campaign(data: CampaignCreate, request: Request):
         "title": data.title,
         "description": data.description,
         "brand_logo_url": brand_profile.get("logo_url") if brand_profile else data.brand_logo_url,
+        "target_link": data.target_link,
+        "campaign_image_url": data.campaign_image_url,
         "platforms": data.platforms,
         "min_follower_tier": data.min_follower_tier,
         "payment_model": data.payment_model,
@@ -1236,6 +1241,7 @@ async def request_deposit(data: DepositCreate, request: Request):
         "amount": data.amount,
         "payment_method": data.payment_method,
         "transaction_id": data.transaction_id,
+        "screenshot_url": data.screenshot_url,
         "status": "pending",
         "requested_at": datetime.now(timezone.utc).isoformat(),
         "processed_at": None
@@ -1954,6 +1960,144 @@ async def push_unsubscribe(request: Request):
     body = await request.json()
     await db.push_subscriptions.delete_one({"endpoint": body.get("endpoint"), "user_id": user["user_id"]})
     return {"message": "Unsubscribed"}
+
+# ======================== ADMIN TASK REVIEW (Manual Verification) ========================
+
+@api_router.get("/admin/task-review")
+async def get_task_review_queue(request: Request):
+    """Get all pending submissions for admin manual review"""
+    await require_role(request, ["admin"])
+    submissions = await db.submissions.find({"status": "pending"}, {"_id": 0}).sort("submitted_at", -1).to_list(200)
+    
+    enriched = []
+    for sub in submissions:
+        campaign = await db.campaigns.find_one({"campaign_id": sub["campaign_id"]}, {"_id": 0})
+        if campaign:
+            enriched.append({
+                "submission_id": sub["submission_id"],
+                "campaign_id": sub["campaign_id"],
+                "influencer_id": sub["influencer_id"],
+                "influencer_name": sub.get("influencer_name"),
+                "screenshot_url": sub.get("screenshot_url"),
+                "screenshot_base64": sub.get("screenshot_base64"),
+                "submitted_at": sub.get("submitted_at"),
+                "status": sub.get("status"),
+                "campaign_title": campaign.get("title"),
+                "campaign_description": campaign.get("description"),
+                "campaign_requirements": campaign.get("requirements"),
+                "campaign_target_link": campaign.get("target_link"),
+                "campaign_image_url": campaign.get("campaign_image_url"),
+                "brand_name": campaign.get("brand_name"),
+                "payment_model": campaign.get("payment_model"),
+                "fixed_pay_amount": campaign.get("fixed_pay_amount"),
+                "commission_percentage": campaign.get("commission_percentage"),
+                "platforms": campaign.get("platforms", []),
+            })
+    return enriched
+
+@api_router.post("/admin/task-review/{submission_id}/process")
+async def process_task_review(submission_id: str, request: Request):
+    """Admin manually approves or rejects a task submission"""
+    await require_role(request, ["admin"])
+    body = await request.json()
+    action = body.get("action")  # "approve" or "reject"
+    
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Invalid action")
+    
+    submission = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
+    if not submission:
+        raise HTTPException(status_code=404, detail="Submission not found")
+    if submission.get("status") != "pending":
+        raise HTTPException(status_code=400, detail="Submission already processed")
+    
+    campaign = await db.campaigns.find_one({"campaign_id": submission["campaign_id"]}, {"_id": 0})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    if action == "approve":
+        pay_amount = campaign.get("fixed_pay_amount", 0) if campaign.get("payment_model") == "fixed" else 0
+        
+        # Get platform settings for influencer fee
+        settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+        influencer_fee_pct = settings.get("influencer_fee_percentage", 10) if settings else 10
+        fee = pay_amount * (influencer_fee_pct / 100)
+        net_amount = pay_amount - fee
+        
+        # Update submission
+        await db.submissions.update_one(
+            {"submission_id": submission_id},
+            {"$set": {
+                "status": "approved",
+                "ai_verification_status": "approved",
+                "amount_earned": net_amount,
+                "processed_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # Credit influencer wallet
+        await db.wallets.update_one(
+            {"user_id": submission["influencer_id"]},
+            {"$inc": {"balance": net_amount, "total_earned": net_amount}},
+            upsert=True
+        )
+        
+        # Deduct from campaign budget
+        await db.campaigns.update_one(
+            {"campaign_id": submission["campaign_id"]},
+            {"$inc": {"remaining_budget": -pay_amount}}
+        )
+        
+        # Deduct from brand locked budget
+        await db.brand_wallets.update_one(
+            {"user_id": campaign["brand_id"]},
+            {"$inc": {"locked_in_campaigns": -pay_amount, "total_spent": pay_amount}}
+        )
+        
+        # Add fee to admin wallet
+        await db.admin_wallet.update_one(
+            {"wallet_id": "admin_wallet"},
+            {"$inc": {"balance": fee, "total_from_influencers": fee}},
+            upsert=True
+        )
+        
+        # Process referral bonus
+        await process_referral_bonus(submission["influencer_id"], pay_amount, "influencer_earning")
+        
+        # Notify influencer
+        await create_notification(
+            submission["influencer_id"],
+            "Task Approved!",
+            f"Your submission for '{campaign['title']}' was approved! ৳{net_amount:.2f} credited to your wallet.",
+            "submission"
+        )
+        
+        return {"message": "Submission approved", "amount_credited": net_amount}
+    
+    else:
+        await db.submissions.update_one(
+            {"submission_id": submission_id},
+            {"$set": {
+                "status": "rejected",
+                "ai_verification_status": "rejected",
+                "processed_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # Free up the slot
+        await db.campaigns.update_one(
+            {"campaign_id": submission["campaign_id"]},
+            {"$inc": {"slots_filled": -1}}
+        )
+        
+        await create_notification(
+            submission["influencer_id"],
+            "Task Rejected",
+            f"Your submission for '{campaign['title']}' was rejected. Please re-submit with valid proof.",
+            "submission"
+        )
+        
+        return {"message": "Submission rejected"}
 
 # ======================== PUBLIC ROUTES ========================
 

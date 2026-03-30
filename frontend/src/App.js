@@ -24,6 +24,7 @@ import AdminPayouts from "@/pages/admin/Payouts";
 import AdminUserManagement from "@/pages/admin/UserManagement";
 import AdminBrandApproval from "@/pages/admin/BrandApproval";
 import AdminNotificationComposer from "@/pages/admin/NotificationComposer";
+import AdminTaskReview from "@/pages/admin/TaskReview";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
 import Feed from "@/pages/Feed";
@@ -323,6 +324,11 @@ function AppRouter() {
       <Route path="/admin/composer" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminNotificationComposer />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/task-review" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminTaskReview />
         </ProtectedRoute>
       } />
       <Route path="/admin/finance" element={

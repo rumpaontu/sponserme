@@ -21,7 +21,9 @@ import {
   XCircle,
   Clock,
   Smartphone,
-  Gift
+  Gift,
+  Eye,
+  X
 } from 'lucide-react';
 
 const AdminFinance = () => {
@@ -41,6 +43,7 @@ const AdminFinance = () => {
   const [saving, setSaving] = useState(false);
   const [savingPayment, setSavingPayment] = useState(false);
   const [processing, setProcessing] = useState(null);
+  const [enlargedImage, setEnlargedImage] = useState(null);
 
   useEffect(() => {
     fetchData();
@@ -389,51 +392,79 @@ const AdminFinance = () => {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {pendingDeposits.map((d) => (
-                      <div key={d.deposit_id} className="flex items-center justify-between p-4 bg-yellow-50 rounded-xl border border-yellow-200">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center">
-                            <DollarSign className="w-6 h-6 text-yellow-600" />
-                          </div>
-                          <div>
-                            <p className="font-semibold text-zinc-900">{d.user_name}</p>
-                            <div className="flex items-center gap-2 text-sm text-zinc-500">
-                              <span>{d.payment_method.toUpperCase()}</span>
-                              <span>•</span>
-                              <span>TxID: {d.transaction_id}</span>
+                    {pendingDeposits.map((d) => {
+                      const screenshotSrc = d.screenshot_url ? (
+                        d.screenshot_url.startsWith('http') ? d.screenshot_url : `${API.replace('/api', '')}${d.screenshot_url}`
+                      ) : null;
+                      return (
+                      <div key={d.deposit_id} className="p-4 bg-yellow-50 rounded-xl border border-yellow-200">
+                        <div className="flex items-start justify-between">
+                          <div className="flex items-start gap-4">
+                            <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center shrink-0">
+                              <DollarSign className="w-6 h-6 text-yellow-600" />
                             </div>
-                            <p className="text-xs text-zinc-400">
-                              {new Date(d.requested_at).toLocaleString()}
-                            </p>
+                            <div>
+                              <p className="font-semibold text-zinc-900">{d.user_name}</p>
+                              <div className="flex items-center gap-2 text-sm text-zinc-500">
+                                <span>{d.payment_method.toUpperCase()}</span>
+                                <span>&bull;</span>
+                                <span>TxID: {d.transaction_id}</span>
+                              </div>
+                              <p className="text-xs text-zinc-400">
+                                {new Date(d.requested_at).toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <span className="text-2xl font-bold text-zinc-900">৳{d.amount.toFixed(2)}</span>
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                className="bg-green-600 hover:bg-green-700"
+                                onClick={() => handleProcessDeposit(d.deposit_id, 'approved')}
+                                disabled={processing === d.deposit_id}
+                                data-testid={`approve-deposit-${d.deposit_id}`}
+                              >
+                                <CheckCircle2 className="w-4 h-4 mr-1" />
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-red-500 text-red-600 hover:bg-red-50"
+                                onClick={() => handleProcessDeposit(d.deposit_id, 'rejected')}
+                                disabled={processing === d.deposit_id}
+                              >
+                                <XCircle className="w-4 h-4 mr-1" />
+                                Reject
+                              </Button>
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <span className="text-2xl font-bold text-zinc-900">৳{d.amount.toFixed(2)}</span>
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              className="bg-green-600 hover:bg-green-700"
-                              onClick={() => handleProcessDeposit(d.deposit_id, 'approved')}
-                              disabled={processing === d.deposit_id}
-                              data-testid={`approve-deposit-${d.deposit_id}`}
-                            >
-                              <CheckCircle2 className="w-4 h-4 mr-1" />
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="border-red-500 text-red-600 hover:bg-red-50"
-                              onClick={() => handleProcessDeposit(d.deposit_id, 'rejected')}
-                              disabled={processing === d.deposit_id}
-                            >
-                              <XCircle className="w-4 h-4 mr-1" />
-                              Reject
-                            </Button>
+                        {/* Payment Screenshot */}
+                        {screenshotSrc && (
+                          <div className="mt-3 ml-16">
+                            <p className="text-xs font-semibold text-zinc-400 uppercase mb-1">Payment Screenshot</p>
+                            <div className="relative group inline-block">
+                              <img
+                                src={screenshotSrc}
+                                alt="Payment proof"
+                                className="max-h-32 rounded-lg border border-zinc-200 cursor-pointer hover:border-[#6C63FF] transition-colors"
+                                onClick={() => setEnlargedImage(screenshotSrc)}
+                                data-testid={`deposit-screenshot-${d.deposit_id}`}
+                              />
+                              <button
+                                onClick={() => setEnlargedImage(screenshotSrc)}
+                                className="absolute top-1 right-1 bg-black/50 text-white p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>
@@ -506,6 +537,16 @@ const AdminFinance = () => {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Image Enlarge Overlay */}
+        {enlargedImage && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setEnlargedImage(null)} data-testid="image-overlay">
+            <button onClick={() => setEnlargedImage(null)} className="absolute top-4 right-4 text-white bg-white/20 rounded-full p-2 hover:bg-white/30">
+              <X className="w-6 h-6" />
+            </button>
+            <img src={enlargedImage} alt="Enlarged" className="max-w-full max-h-[90vh] object-contain rounded-lg" onClick={(e) => e.stopPropagation()} />
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );
