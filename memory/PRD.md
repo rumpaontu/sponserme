@@ -119,11 +119,24 @@
   - `POST /admin/task-review/{id}/process`: approve (auto-credits wallet, deducts budget, applies fees) or reject (frees slot, notifies influencer)
   - Admin receives in-app notification when influencer submits
 - **Premium Deposit UI** — 3-step modal flow:
-  1. Select Payment Method (bKash pink, Nagad orange, Rocket purple branded cards)
+  1. Select Payment Method (dynamic from admin settings)
   2. See Number & Send Money (copy to clipboard, instructions)
   3. Submit Proof (Transaction ID + mandatory payment screenshot upload)
 - **Enhanced Deposit Proof** — admin deposit review now shows payment screenshots with click-to-enlarge
 - **Click-to-Enlarge** — implemented across Task Review, Finance deposits, and Influencer Tasks pages
+
+### Phase 9 - Currency Fix & Admin Payment Settings (DONE - Mar 2026)
+- **Removed ALL `$` symbols** — replaced `DollarSign` lucide-react icon with `Banknote` across all pages (Landing, Brand Dashboard, Campaigns, Influencer Tasks, Admin Finance, Payouts, DashboardLayout)
+- **Fixed backend `$` strings** — withdrawal notification messages now use `৳` instead of `$`
+- **Universal ৳ (BDT) currency** — verified clean format (`৳100`, `৳500`) across the entire platform
+- **Admin Payment Settings** (`/admin/payment-settings`):
+  - CRUD for payment methods: Add, Edit, Delete with dialog form
+  - Fields: Method Name, Account Number, Account Type (Personal/Agent/Merchant), Logo upload, Active/Disabled toggle
+  - Default seed: bKash, Nagad, Rocket on first startup
+- **Dynamic Brand Deposit** — deposit page fetches only active methods from `/api/payment-methods/active`
+  - Admin-uploaded logos rendered next to method names
+  - "Deposit temporarily unavailable" safety message when all methods disabled
+  - Account number with copy-to-clipboard in Step 2
 
 ---
 
