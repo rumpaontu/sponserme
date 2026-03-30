@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { Camera, Building2, Globe, Save, Image, Gift, Copy, Share2, ExternalLink } from 'lucide-react';
 
 const BrandProfile = () => {
@@ -56,6 +57,8 @@ const BrandProfile = () => {
     fetchProfile();
   }, [API, token]);
 
+  const [pendingFiles, setPendingFiles] = useState({});
+
   const handleImageUpload = (e, field) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -65,11 +68,30 @@ const BrandProfile = () => {
       return;
     }
     
+    setPendingFiles({ ...pendingFiles, [field]: file });
     const reader = new FileReader();
     reader.onload = () => {
       setProfile({ ...profile, [field]: reader.result });
     };
     reader.readAsDataURL(file);
+  };
+
+  const uploadFileIfNeeded = async (field) => {
+    const file = pendingFiles[field];
+    if (!file) return profile[field];
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API}/upload/image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.url;
+    }
+    throw new Error(`Failed to upload ${field}`);
   };
 
   const handleSave = async () => {
@@ -80,6 +102,22 @@ const BrandProfile = () => {
 
     setSaving(true);
     try {
+      // Upload any pending image files first
+      let picUrl = profile.profile_picture;
+      let logoUrl = profile.logo_url;
+      
+      if (pendingFiles.profile_picture) {
+        picUrl = await uploadFileIfNeeded('profile_picture');
+      }
+      if (pendingFiles.logo_url) {
+        logoUrl = await uploadFileIfNeeded('logo_url');
+      }
+      setPendingFiles({});
+      
+      // Don't send base64 data URLs
+      const cleanPic = picUrl && picUrl.startsWith('data:') ? null : (picUrl || null);
+      const cleanLogo = logoUrl && logoUrl.startsWith('data:') ? null : (logoUrl || null);
+      
       const res = await fetch(`${API}/brand/profile`, {
         method: 'PUT',
         headers: { 
@@ -87,11 +125,11 @@ const BrandProfile = () => {
           Authorization: `Bearer ${token}` 
         },
         body: JSON.stringify({
-          profile_picture: profile.profile_picture || null,
+          profile_picture: cleanPic,
           company_name: profile.company_name,
           brand_tagline: profile.brand_tagline || null,
           website: profile.website || null,
-          logo_url: profile.logo_url || null,
+          logo_url: cleanLogo,
           description: profile.description || null
         })
       });
@@ -140,7 +178,7 @@ const BrandProfile = () => {
               <div className="flex items-center gap-6">
                 <div className="relative">
                   <Avatar className="w-24 h-24 border-4 border-[#6C63FF]/20">
-                    <AvatarImage src={profile.profile_picture} />
+                    <AvatarImage src={profile.profile_picture?.startsWith('data:') ? profile.profile_picture : getUploadUrl(profile.profile_picture, API)} />
                     <AvatarFallback className="bg-[#6C63FF] text-white text-2xl">
                       {profile.company_name?.charAt(0)?.toUpperCase() || <Building2 className="w-8 h-8" />}
                     </AvatarFallback>
@@ -171,7 +209,7 @@ const BrandProfile = () => {
                 <div className="relative">
                   <div className="w-24 h-24 rounded-xl border-4 border-[#6C63FF]/20 bg-zinc-100 flex items-center justify-center overflow-hidden">
                     {profile.logo_url ? (
-                      <img src={profile.logo_url} alt="Brand Logo" className="w-full h-full object-cover" />
+                      <img src={profile.logo_url?.startsWith('data:') ? profile.logo_url : getUploadUrl(profile.logo_url, API)} alt="Brand Logo" className="w-full h-full object-cover" />
                     ) : (
                       <Image className="w-8 h-8 text-zinc-400" />
                     )}

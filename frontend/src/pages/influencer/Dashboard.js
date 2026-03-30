@@ -120,9 +120,9 @@ const InfluencerDashboard = () => {
             <div>
               <h3 className="font-semibold text-yellow-800">Profile Verification Required</h3>
               <p className="text-sm text-yellow-700 mt-1">
-                {profile?.verification_status === 'pending' 
-                  ? 'Your profile is pending verification. Complete your profile to access campaigns.'
-                  : 'Your profile verification was rejected. Please update your information and try again.'}
+                {profile?.verification_status === 'rejected' 
+                  ? 'Your profile verification was rejected. Please update your information and try again.'
+                  : 'Your profile is pending verification. Complete your profile to access campaigns.'}
               </p>
               <Link to="/influencer/profile">
                 <Button size="sm" className="mt-3 bg-yellow-600 hover:bg-yellow-700">

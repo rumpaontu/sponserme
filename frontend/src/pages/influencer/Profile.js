@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
+import { getUploadUrl } from '@/utils/uploadUrl';
 import { Facebook, Instagram, Youtube, Save, AlertCircle, CheckCircle2, Camera, User, Gift, Copy, Share2, Hash, ExternalLink } from 'lucide-react';
 
 const CATEGORIES = [
@@ -74,6 +75,8 @@ const InfluencerProfile = () => {
     fetchProfile();
   }, [API, token]);
 
+  const [pendingFile, setPendingFile] = useState(null);
+
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -83,6 +86,7 @@ const InfluencerProfile = () => {
       return;
     }
     
+    setPendingFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       setProfile({ ...profile, profile_picture: reader.result });
@@ -93,6 +97,31 @@ const InfluencerProfile = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
+      let pictureUrl = profile.profile_picture;
+      
+      // Upload new image file if pending
+      if (pendingFile) {
+        const formData = new FormData();
+        formData.append('file', pendingFile);
+        const uploadRes = await fetch(`${API}/upload/image`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData
+        });
+        if (uploadRes.ok) {
+          const uploadData = await uploadRes.json();
+          pictureUrl = uploadData.url;
+          setPendingFile(null);
+        } else {
+          toast.error('Failed to upload image');
+          setSaving(false);
+          return;
+        }
+      }
+      
+      // Don't send base64 data URLs to the profile endpoint
+      const profilePicToSave = pictureUrl && pictureUrl.startsWith('data:') ? null : (pictureUrl || null);
+      
       const res = await fetch(`${API}/influencer/profile`, {
         method: 'PUT',
         headers: { 
@@ -100,7 +129,7 @@ const InfluencerProfile = () => {
           Authorization: `Bearer ${token}` 
         },
         body: JSON.stringify({
-          profile_picture: profile.profile_picture || null,
+          profile_picture: profilePicToSave,
           display_name: profile.display_name || null,
           facebook_url: profile.facebook_url || null,
           instagram_url: profile.instagram_url || null,
@@ -170,9 +199,9 @@ const InfluencerProfile = () => {
                   <p className="text-sm text-zinc-500">
                     {profile.verification_status === 'verified' 
                       ? `You're a verified ${profile.follower_tier} influencer`
-                      : profile.verification_status === 'pending'
-                      ? 'Your profile is pending review by our team'
-                      : 'Your verification was rejected. Please update your profiles.'}
+                      : profile.verification_status === 'rejected'
+                      ? 'Your verification was rejected. Please update your profiles.'
+                      : 'Your profile is pending review by our team'}
                   </p>
                 </div>
               </div>
@@ -204,7 +233,7 @@ const InfluencerProfile = () => {
             <div className="flex items-center gap-6">
               <div className="relative">
                 <Avatar className="w-24 h-24 border-4 border-[#6C63FF]/20">
-                  <AvatarImage src={profile.profile_picture} />
+                  <AvatarImage src={profile.profile_picture?.startsWith('data:') ? profile.profile_picture : getUploadUrl(profile.profile_picture, API)} />
                   <AvatarFallback className="bg-[#6C63FF] text-white text-2xl">
                     {user?.name?.charAt(0)?.toUpperCase() || <User className="w-8 h-8" />}
                   </AvatarFallback>
