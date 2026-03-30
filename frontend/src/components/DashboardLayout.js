@@ -32,7 +32,8 @@ import {
   Building2,
   Send,
   UserCog,
-  ClipboardCheck
+  ClipboardCheck,
+  Headphones
 } from 'lucide-react';
 import { playNotificationSound } from '@/utils/notificationSound';
 
@@ -99,6 +100,7 @@ const DashboardLayout = ({ children }) => {
           { path: '/admin/finance', label: 'Finance', icon: Banknote },
           { path: '/admin/payouts', label: 'Payouts', icon: CreditCard },
           { path: '/admin/payment-settings', label: 'Payment Methods', icon: Wallet },
+          { path: '/admin/support', label: 'Support Center', icon: Headphones },
         ];
       default:
         return [];
