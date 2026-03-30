@@ -31,9 +31,10 @@ const BrandProfile = () => {
     const fetchProfile = async () => {
       try {
         const headers = { Authorization: `Bearer ${token}` };
+        const opts = { headers, credentials: 'include' };
         const [profileRes, referralRes] = await Promise.all([
-          fetch(`${API}/brand/profile`, { headers }),
-          fetch(`${API}/referral/stats`, { headers })
+          fetch(`${API}/brand/profile`, opts),
+          fetch(`${API}/referral/stats`, opts)
         ]);
         if (profileRes.ok) {
           const data = await profileRes.json();
@@ -103,6 +104,7 @@ const BrandProfile = () => {
     const res = await fetch(`${API}/upload/image`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
       body: formData
     });
     if (res.ok) {
@@ -142,6 +144,7 @@ const BrandProfile = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}` 
         },
+        credentials: 'include',
         body: JSON.stringify({
           profile_picture: cleanPic,
           company_name: profile.company_name,

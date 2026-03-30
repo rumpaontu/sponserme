@@ -44,9 +44,10 @@ const InfluencerProfile = () => {
     const fetchProfile = async () => {
       try {
         const headers = { Authorization: `Bearer ${token}` };
+        const opts = { headers, credentials: 'include' };
         const [profileRes, referralRes] = await Promise.all([
-          fetch(`${API}/influencer/profile`, { headers }),
-          fetch(`${API}/referral/stats`, { headers })
+          fetch(`${API}/influencer/profile`, opts),
+          fetch(`${API}/referral/stats`, opts)
         ]);
         if (profileRes.ok) {
           const data = await profileRes.json();
@@ -124,6 +125,7 @@ const InfluencerProfile = () => {
         const uploadRes = await fetch(`${API}/upload/image`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
           body: formData
         });
         if (uploadRes.ok) {
@@ -146,6 +148,7 @@ const InfluencerProfile = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}` 
         },
+        credentials: 'include',
         body: JSON.stringify({
           profile_picture: profilePicToSave,
           display_name: profile.display_name || null,

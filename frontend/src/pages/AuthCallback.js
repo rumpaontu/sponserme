@@ -37,7 +37,9 @@ const AuthCallback = () => {
         }
 
         const userData = await res.json();
-        setAuthUser(userData);
+        const jwtToken = userData.token;
+        delete userData.token;
+        setAuthUser(userData, jwtToken);
         toast.success('Welcome to SponsorMe!');
         
         // Redirect based on role

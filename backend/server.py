@@ -596,12 +596,16 @@ async def process_session(request: Request):
         upsert=True
     )
     
+    # Generate JWT token for frontend use
+    jwt_token = create_token(user_id, role)
+    
     response = JSONResponse({
         "user_id": user_id,
         "email": email,
         "name": name,
         "role": role,
-        "picture": picture
+        "picture": picture,
+        "token": jwt_token
     })
     response.set_cookie(
         key="session_token",
