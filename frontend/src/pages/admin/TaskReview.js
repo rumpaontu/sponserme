@@ -4,6 +4,7 @@ import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
 import { getUploadUrl } from '@/utils/uploadUrl';
 import {
   CheckCircle2, XCircle, ExternalLink, Image as ImageIcon,
@@ -45,11 +46,11 @@ const AdminTaskReview = () => {
         toast.success(data.message);
         fetchQueue();
       } else {
-        const err = await res.json();
-        toast.error(err.detail || 'Failed');
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Action failed');
       }
     } catch {
-      toast.error('Action failed');
+      toast.error('Action failed: network error');
     } finally {
       setProcessing(null);
     }

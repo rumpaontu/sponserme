@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toast } from 'sonner';
 import { getUploadUrl } from '@/utils/uploadUrl';
 import { 
   Banknote, 
@@ -98,9 +99,12 @@ const AdminFinance = () => {
       if (res.ok) {
         toast.success('Platform fees updated!');
         fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Failed to update fees');
       }
     } catch (err) {
-      toast.error('Failed to update fees');
+      toast.error('Failed to update fees: network error');
     } finally {
       setSaving(false);
     }
@@ -121,9 +125,12 @@ const AdminFinance = () => {
       if (res.ok) {
         toast.success('Payment numbers updated!');
         fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Failed to update payment info');
       }
     } catch (err) {
-      toast.error('Failed to update payment info');
+      toast.error('Failed to update payment info: network error');
     } finally {
       setSavingPayment(false);
     }
@@ -144,9 +151,12 @@ const AdminFinance = () => {
       if (res.ok) {
         toast.success(action === 'approved' ? 'Deposit approved!' : 'Deposit rejected');
         fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Failed to process deposit');
       }
     } catch (err) {
-      toast.error('Failed to process deposit');
+      toast.error('Failed to process deposit: network error');
     } finally {
       setProcessing(null);
     }

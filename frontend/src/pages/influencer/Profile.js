@@ -114,10 +114,11 @@ const InfluencerProfile = () => {
       if (res.ok) {
         toast.success('Profile updated successfully!');
       } else {
-        throw new Error('Failed to update profile');
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.detail || 'Failed to save profile');
       }
     } catch (err) {
-      toast.error('Failed to save profile');
+      toast.error('Failed to save profile: network error');
     } finally {
       setSaving(false);
     }
