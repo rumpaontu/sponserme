@@ -1,0 +1,84 @@
+{
+  "summary": "Iteration 13 testing completed for bug fixes: 1) Login endpoint handles Google OAuth accounts (no password hash) correctly - returns 401 not 500, 2) Profile save works on mobile viewport without errors, 3) Verification status shows 'pending' message correctly (not 'rejected'). All 10 backend API tests passed. All frontend UI tests passed on mobile viewport (390x844).",
+  
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/health", "issue": "Health check endpoint returns 404 (not implemented)", "priority": "LOW"}
+    ]
+  },
+  
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  
+  "passed_tests": [
+    "Login endpoint: Google OAuth account (rumpaontu15@gmail.com) returns 401 NOT 500 crash",
+    "Login endpoint: Valid password account (admin@sponsorme.com) returns 200 with token",
+    "Login endpoint: Wrong password returns 401",
+    "Login endpoint: Non-existent account returns 401",
+    "Influencer Profile save: text-only save returns 200",
+    "Influencer Profile save: URL-based profile_picture returns 200",
+    "Backend auto-converts base64 profile_picture to file URL on save",
+    "Brand Profile save: text-only save returns 200",
+    "Brand base64 logo_url auto-converts to file URL",
+    "Image upload via multipart returns 200 with URL",
+    "Admin verification: can verify influencer, status changes to 'verified'",
+    "Mobile viewport (390x844): Influencer profile page loads without console errors",
+    "Mobile viewport: Profile save shows 'Profile updated successfully!' toast",
+    "Mobile viewport: Brand profile page loads without console errors",
+    "Mobile viewport: Brand profile save shows 'Profile updated successfully!' toast",
+    "Verification status: null/pending shows 'Your profile is pending verification' (not 'rejected')",
+    "Dashboard shows 'pending' badge for unverified profiles",
+    "Admin dashboard loads correctly",
+    "Admin verification queue shows pending influencers with tier assignment buttons"
+  ],
+  
+  "test_report_links": [
+    "/app/backend/tests/test_iteration13_bug_fixes.py",
+    "/app/test_reports/pytest/pytest_results_iter13.xml"
+  ],
+  
+  "action_items": [],
+  
+  "critical_code_review_comments": [
+    "ROOT CAUSE 1 FIXED: verify_password() now handles null/empty password_hash gracefully (line 333-339) - returns False instead of crashing with ValueError: Invalid salt",
+    "ROOT CAUSE 2 FIXED: Profile save on mobile no longer sends base64 images in JSON body - images uploaded via /api/upload/image multipart endpoint first",
+    "ROOT CAUSE 3 FIXED: Verification status message now checks for 'rejected' explicitly (line 122-125) - null/undefined shows 'pending' message",
+    "Backend auto-converts base64 to file: influencer profile (line 639-652) and brand profile (line 1060-1074)",
+    "All three root causes identified in the bug report have been verified as fixed"
+  ],
+  
+  "updated_files": [
+    "/app/backend/tests/test_iteration13_bug_fixes.py"
+  ],
+  
+  "success_rate": {
+    "backend": "91% (10/11 tests passed, 1 skipped)",
+    "frontend": "100% (all UI tests passed)"
+  },
+  
+  "test_credentials": {
+    "admin": "admin@sponsorme.com / admin123",
+    "test_influencer": "testbug@test.com / test123",
+    "test_brand": "testbrand@test.com / test123",
+    "google_oauth_account": "rumpaontu15@gmail.com (no password - Google OAuth only)"
+  },
+  
+  "seed_data_creation": "Test users created dynamically during testing.",
+  
+  "retest_needed": false,
+  
+  "should_main_agent_self_test": false,
+  
+  "context_for_next_testing_agent": "Iteration 13 verified all three bug fixes: 1) verify_password() handles null/empty hashes gracefully - Google OAuth accounts return 401 not 500, 2) Profile save works on mobile - images uploaded via multipart endpoint first, 3) Verification status shows 'pending' for null/undefined (not 'rejected'). User 'Saha Ontu' has TWO accounts: sahaontu15@gmail.com (password, verified) and rumpaontu15@gmail.com (Google OAuth, pending). Currency displays correctly as BDT (৳).",
+  
+  "rca_of_the_issue": {
+    "root_cause_1": "verify_password() crashed with ValueError: Invalid salt when password_hash was empty/null (Google OAuth accounts have no password). Fix: added null check and try/except wrapper.",
+    "root_cause_2": "Profile save on mobile failed because base64 profile pictures in JSON body exceeded CDN body size limit (HTTP 403 error 1010). Fix: frontend uploads images via multipart /api/upload/image first, backend auto-converts any remaining base64 to file.",
+    "root_cause_3": "Verification status showed 'rejected' when status was null/undefined. Fix: changed condition to check for 'rejected' explicitly, so null/undefined shows 'pending' message.",
+    "user_context": "User 'Saha Ontu' has TWO accounts - sahaontu15@gmail.com (password, verified) and rumpaontu15@gmail.com (Google OAuth, pending). This explains why same user sees different verification status on PC vs mobile - they're logging into different accounts."
+  }
+}

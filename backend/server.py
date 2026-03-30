@@ -331,7 +331,12 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+    if not hashed or not hashed.startswith("$2"):
+        return False
+    try:
+        return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+    except (ValueError, Exception):
+        return False
 
 def create_token(user_id: str, role: str) -> str:
     payload = {
@@ -631,6 +636,20 @@ async def get_influencer_profile(request: Request):
 async def update_influencer_profile(data: InfluencerProfileUpdate, request: Request):
     user = await require_role(request, ["influencer"])
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    # Auto-convert base64 profile picture to file
+    if "profile_picture" in update_data and update_data["profile_picture"].startswith("data:"):
+        try:
+            import base64 as b64mod
+            header, b64_data = update_data["profile_picture"].split(",", 1)
+            ext = "png" if "png" in header else "jpg"
+            raw = b64mod.b64decode(b64_data)
+            fname = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
+            fpath = os.path.join(UPLOAD_DIR, fname)
+            with open(fpath, "wb") as f:
+                f.write(raw)
+            update_data["profile_picture"] = f"/api/uploads/{fname}"
+        except Exception:
+            del update_data["profile_picture"]
     if update_data:
         await db.influencer_profiles.update_one({"user_id": user["user_id"]}, {"$set": update_data})
     profile = await db.influencer_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
@@ -1038,6 +1057,21 @@ async def get_brand_profile(request: Request):
 async def update_brand_profile(data: BrandProfileUpdate, request: Request):
     user = await require_role(request, ["brand"])
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    # Auto-convert base64 images to files
+    for field in ["profile_picture", "logo_url"]:
+        if field in update_data and update_data[field].startswith("data:"):
+            try:
+                import base64 as b64mod
+                header, b64_data = update_data[field].split(",", 1)
+                ext = "png" if "png" in header else "jpg"
+                raw = b64mod.b64decode(b64_data)
+                fname = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
+                fpath = os.path.join(UPLOAD_DIR, fname)
+                with open(fpath, "wb") as f:
+                    f.write(raw)
+                update_data[field] = f"/api/uploads/{fname}"
+            except Exception:
+                del update_data[field]
     if update_data:
         await db.brand_profiles.update_one({"user_id": user["user_id"]}, {"$set": update_data})
     profile = await db.brand_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})

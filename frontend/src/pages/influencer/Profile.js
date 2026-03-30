@@ -77,21 +77,39 @@ const InfluencerProfile = () => {
 
   const [pendingFile, setPendingFile] = useState(null);
 
-  const handleImageUpload = (e) => {
+  const compressImage = (file, maxWidth = 800, quality = 0.7) => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let w = img.width, h = img.height;
+          if (w > maxWidth) { h = (h * maxWidth) / w; w = maxWidth; }
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('Image must be less than 2MB');
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image must be less than 5MB');
       return;
     }
     
-    setPendingFile(file);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setProfile({ ...profile, profile_picture: reader.result });
-    };
-    reader.readAsDataURL(file);
+    const compressed = await compressImage(file);
+    const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
+    setPendingFile(compressedFile);
+    setProfile({ ...profile, profile_picture: URL.createObjectURL(compressed) });
   };
 
   const handleSave = async () => {
