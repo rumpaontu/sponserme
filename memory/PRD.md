@@ -109,7 +109,21 @@
 - **Notification Composer** — admin can broadcast messages to All Users, Influencers Only, Brands Only, or Individual User with search, confirmation dialog, and sent history
 - **Web Push Notifications** — VAPID key-based push subscriptions, service worker (`sw-push.js`), auto-subscribe on login, push delivery via `pywebpush`
 - **Sound Alerts** — premium synthesized ping sound (Web Audio API, zero-file) plays when new notifications arrive (15s polling)
-- **Updated Sidebar** — 7 admin nav items: Dashboard, Influencer Approval, Brand Approval, User Management, Broadcast, Finance, Payouts
+- **Updated Sidebar** — 8 admin nav items: Dashboard, Influencer Approval, Brand Approval, Task Review, User Management, Broadcast, Finance, Payouts
+
+### Phase 8 - Campaign Upgrade, Manual Verification & Premium Deposit (DONE - Mar 2026)
+- **Multi-Format Campaign Creation** — new `target_link` field (social media URL) and `campaign_image_url` field (banner/product image upload) in campaign creation
+- **Influencer Task Feed** — shows target link as clickable external link and campaign image with click-to-enlarge
+- **Manual Admin Task Review** — replaced AI Vision auto-verification with manual admin review:
+  - `GET /admin/task-review`: split-panel view (campaign requirements vs influencer screenshot)
+  - `POST /admin/task-review/{id}/process`: approve (auto-credits wallet, deducts budget, applies fees) or reject (frees slot, notifies influencer)
+  - Admin receives in-app notification when influencer submits
+- **Premium Deposit UI** — 3-step modal flow:
+  1. Select Payment Method (bKash pink, Nagad orange, Rocket purple branded cards)
+  2. See Number & Send Money (copy to clipboard, instructions)
+  3. Submit Proof (Transaction ID + mandatory payment screenshot upload)
+- **Enhanced Deposit Proof** — admin deposit review now shows payment screenshots with click-to-enlarge
+- **Click-to-Enlarge** — implemented across Task Review, Finance deposits, and Influencer Tasks pages
 
 ---
 
