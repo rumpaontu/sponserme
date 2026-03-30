@@ -144,7 +144,8 @@
 - **Fixed Task Approval/Rejection**: Added missing `toast` import to `TaskReview.js`
 - **Fixed Deposit Approval/Rejection**: Added missing `toast` import to `Finance.js`
 - **Fixed Login Crash (500→401)**: `verify_password()` crashed with `ValueError: Invalid salt` for Google OAuth accounts (no password hash). Added null check + try/except.
-- **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit (HTTP 403). Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup done.
+- **Fixed Google OAuth Token (CRITICAL)**: `/api/auth/session` was NOT returning a JWT token. All API calls after Google login used `Bearer null` → 401. Now generates JWT and stores in localStorage.
+- **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit. Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup.
 - **Fixed Verification Status Display**: Null/undefined status now shows "Pending" not "Rejected"
 
 ### Phase 10 - Support System (DONE - Mar 2026)
