@@ -21,6 +21,9 @@ import AdminDashboard from "@/pages/admin/Dashboard";
 import AdminVerification from "@/pages/admin/Verification";
 import AdminFinance from "@/pages/admin/Finance";
 import AdminPayouts from "@/pages/admin/Payouts";
+import AdminUserManagement from "@/pages/admin/UserManagement";
+import AdminBrandApproval from "@/pages/admin/BrandApproval";
+import AdminNotificationComposer from "@/pages/admin/NotificationComposer";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
 import Feed from "@/pages/Feed";
@@ -29,6 +32,8 @@ import ForgotPassword from "@/pages/ForgotPassword";
 import InfluencerDirectory from "@/pages/brand/InfluencerDirectory";
 import CampaignAnalytics from "@/pages/brand/CampaignAnalytics";
 import PublicPortfolio from "@/pages/PublicPortfolio";
+import { registerPushSubscription } from "@/utils/pushManager";
+import { initAudio } from "@/utils/notificationSound";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -63,6 +68,7 @@ const AuthProvider = ({ children }) => {
       if (res.ok) {
         const userData = await res.json();
         setUser(userData);
+        registerPushSubscription(storedToken).catch(() => {});
       } else {
         localStorage.removeItem('token');
         setToken(null);
@@ -75,6 +81,7 @@ const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAuth();
+    initAudio();
   }, [checkAuth]);
 
   const login = async (email, password) => {
@@ -89,6 +96,7 @@ const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
+    registerPushSubscription(data.token).catch(() => {});
     return data.user;
   };
 
@@ -300,6 +308,21 @@ function AppRouter() {
       <Route path="/admin/verification" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminVerification />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/brand-approval" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminBrandApproval />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/users" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminUserManagement />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/composer" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminNotificationComposer />
         </ProtectedRoute>
       } />
       <Route path="/admin/finance" element={

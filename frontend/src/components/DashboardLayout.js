@@ -27,14 +27,20 @@ import {
   X,
   ChevronDown,
   Newspaper,
-  Search
+  Search,
+  ShieldCheck,
+  Building2,
+  Send,
+  UserCog
 } from 'lucide-react';
+import { playNotificationSound } from '@/utils/notificationSound';
 
 const DashboardLayout = ({ children }) => {
   const { user, logout, token, API } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const [unreadCount, setUnreadCount] = React.useState(0);
+  const prevUnreadRef = React.useRef(-1);
 
   React.useEffect(() => {
     const fetchUnread = async () => {
@@ -44,13 +50,19 @@ const DashboardLayout = ({ children }) => {
         });
         if (res.ok) {
           const data = await res.json();
-          setUnreadCount(data.unread_count || 0);
+          const newCount = data.unread_count || 0;
+          // Play sound only if count increased (not on first load)
+          if (prevUnreadRef.current >= 0 && newCount > prevUnreadRef.current) {
+            playNotificationSound();
+          }
+          prevUnreadRef.current = newCount;
+          setUnreadCount(newCount);
         }
       } catch (err) {}
     };
     if (token) {
       fetchUnread();
-      const interval = setInterval(fetchUnread, 30000);
+      const interval = setInterval(fetchUnread, 15000);
       return () => clearInterval(interval);
     }
   }, [API, token]);
@@ -78,7 +90,10 @@ const DashboardLayout = ({ children }) => {
       case 'admin':
         return [
           { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-          { path: '/admin/verification', label: 'Verification', icon: Users },
+          { path: '/admin/verification', label: 'Influencer Approval', icon: ShieldCheck },
+          { path: '/admin/brand-approval', label: 'Brand Approval', icon: Building2 },
+          { path: '/admin/users', label: 'User Management', icon: UserCog },
+          { path: '/admin/composer', label: 'Broadcast', icon: Send },
           { path: '/admin/finance', label: 'Finance', icon: DollarSign },
           { path: '/admin/payouts', label: 'Payouts', icon: CreditCard },
         ];

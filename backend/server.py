@@ -15,6 +15,8 @@ import bcrypt
 import jwt
 import base64
 import httpx
+import json as json_module
+from pywebpush import webpush, WebPushException
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -28,6 +30,11 @@ db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ.get('JWT_SECRET_KEY', 'default_secret_key')
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 168  # 7 days
+
+# VAPID Configuration for Web Push
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
+VAPID_CLAIMS_EMAIL = os.environ.get('VAPID_CLAIMS_EMAIL', 'admin@sponsorme.com')
 
 # Create the main app
 app = FastAPI(title="SponsorMe API")
@@ -275,6 +282,25 @@ class VerificationAction(BaseModel):
     action: Literal["approve_1k", "approve_5k", "approve_10k", "approve_50k", "approve_100k", "reject"]
     platforms: Optional[List[str]] = None
 
+class BrandApprovalAction(BaseModel):
+    brand_id: str
+    action: Literal["approve", "reject"]
+
+class AdminBroadcast(BaseModel):
+    title: str
+    body: str
+    target: Literal["all", "influencers", "brands", "individual"]
+    target_user_id: Optional[str] = None
+
+class UserAccountAction(BaseModel):
+    user_id: str
+    action: Literal["suspend", "unsuspend", "delete"]
+    reason: Optional[str] = None
+
+class PushSubscription(BaseModel):
+    endpoint: str
+    keys: dict
+
 # ======================== AUTH HELPERS ========================
 
 def hash_password(password: str) -> str:
@@ -400,7 +426,8 @@ async def register(data: UserCreate):
     elif data.role == "brand":
         profile = {
             "user_id": user_id,
-            "company_name": data.name
+            "company_name": data.name,
+            "brand_status": "pending"
         }
         await db.brand_profiles.insert_one(profile)
         # Create brand wallet
@@ -419,6 +446,8 @@ async def login(data: UserLogin):
     user = await db.users.find_one({"email": data.email}, {"_id": 0})
     if not user or not verify_password(data.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    if user.get("account_status") == "suspended":
+        raise HTTPException(status_code=403, detail="Your account has been suspended. Contact admin.")
     
     # Auto-generate username if missing
     username = user.get("username")
@@ -1707,10 +1736,12 @@ async def process_withdrawal(withdrawal_id: str, request: Request):
 async def get_admin_stats(request: Request):
     user = await require_role(request, ["admin"])
     
-    total_users = await db.users.count_documents({})
+    total_users = await db.users.count_documents({"role": {"$ne": "admin"}})
     total_influencers = await db.users.count_documents({"role": "influencer"})
     total_brands = await db.users.count_documents({"role": "brand"})
     pending_verifications = await db.influencer_profiles.count_documents({"verification_status": "pending"})
+    pending_brands = await db.brand_profiles.count_documents({"brand_status": "pending"})
+    suspended_users = await db.users.count_documents({"account_status": "suspended"})
     active_campaigns = await db.campaigns.count_documents({"status": "active"})
     total_submissions = await db.submissions.count_documents({})
     
@@ -1719,6 +1750,8 @@ async def get_admin_stats(request: Request):
         "total_influencers": total_influencers,
         "total_brands": total_brands,
         "pending_verifications": pending_verifications,
+        "pending_brands": pending_brands,
+        "suspended_users": suspended_users,
         "active_campaigns": active_campaigns,
         "total_submissions": total_submissions
     }
@@ -1728,6 +1761,199 @@ async def get_all_campaigns(request: Request):
     user = await require_role(request, ["admin"])
     campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(100)
     return campaigns
+
+# ======================== ADMIN USER MANAGEMENT ========================
+
+@api_router.get("/admin/users")
+async def get_all_users(request: Request, role: str = None, status: str = None, search: str = None):
+    user = await require_role(request, ["admin"])
+    query = {"role": {"$ne": "admin"}}
+    if role:
+        query["role"] = role
+    if status == "suspended":
+        query["account_status"] = "suspended"
+    elif status == "active":
+        query["$or"] = [{"account_status": {"$exists": False}}, {"account_status": "active"}]
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}},
+            {"username": {"$regex": search, "$options": "i"}}
+        ]
+        if role:
+            query["role"] = role
+    
+    users = await db.users.find(query, {"_id": 0, "password_hash": 0, "security_answer": 0}).sort("created_at", -1).to_list(200)
+    
+    enriched = []
+    for u in users:
+        item = {
+            "user_id": u["user_id"],
+            "name": u.get("name"),
+            "email": u.get("email"),
+            "username": u.get("username"),
+            "role": u["role"],
+            "account_status": u.get("account_status", "active"),
+            "created_at": u.get("created_at"),
+        }
+        if u["role"] == "influencer":
+            profile = await db.influencer_profiles.find_one({"user_id": u["user_id"]}, {"_id": 0})
+            if profile:
+                item["verification_status"] = profile.get("verification_status", "pending")
+                item["follower_tier"] = profile.get("follower_tier")
+        elif u["role"] == "brand":
+            profile = await db.brand_profiles.find_one({"user_id": u["user_id"]}, {"_id": 0})
+            if profile:
+                item["company_name"] = profile.get("company_name")
+                item["brand_status"] = profile.get("brand_status", "pending")
+        enriched.append(item)
+    return enriched
+
+@api_router.post("/admin/users/action")
+async def admin_user_action(data: UserAccountAction, request: Request):
+    user = await require_role(request, ["admin"])
+    target = await db.users.find_one({"user_id": data.user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="Cannot modify admin accounts")
+    
+    if data.action == "suspend":
+        await db.users.update_one({"user_id": data.user_id}, {"$set": {"account_status": "suspended"}})
+        await create_notification(data.user_id, "Account Suspended", data.reason or "Your account has been suspended by the administrator.", "general")
+        return {"message": f"User {target.get('name')} suspended"}
+    
+    elif data.action == "unsuspend":
+        await db.users.update_one({"user_id": data.user_id}, {"$set": {"account_status": "active"}})
+        await create_notification(data.user_id, "Account Reactivated", "Your account has been reactivated.", "general")
+        return {"message": f"User {target.get('name')} reactivated"}
+    
+    elif data.action == "delete":
+        uid = data.user_id
+        await db.users.delete_one({"user_id": uid})
+        await db.influencer_profiles.delete_one({"user_id": uid})
+        await db.brand_profiles.delete_one({"user_id": uid})
+        await db.wallets.delete_one({"user_id": uid})
+        await db.brand_wallets.delete_one({"user_id": uid})
+        await db.notifications.delete_many({"user_id": uid})
+        await db.push_subscriptions.delete_many({"user_id": uid})
+        return {"message": f"User {target.get('name')} deleted permanently"}
+
+# ======================== BRAND APPROVAL ========================
+
+@api_router.get("/admin/brand-approval-queue")
+async def get_brand_approval_queue(request: Request):
+    user = await require_role(request, ["admin"])
+    profiles = await db.brand_profiles.find({"brand_status": "pending"}, {"_id": 0}).to_list(100)
+    result = []
+    for p in profiles:
+        user_doc = await db.users.find_one({"user_id": p["user_id"]}, {"_id": 0})
+        if user_doc:
+            result.append({
+                "user_id": p["user_id"],
+                "company_name": p.get("company_name"),
+                "description": p.get("description"),
+                "website": p.get("website"),
+                "logo_url": p.get("logo_url"),
+                "profile_picture": p.get("profile_picture"),
+                "email": user_doc["email"],
+                "name": user_doc["name"],
+                "username": user_doc.get("username"),
+                "created_at": user_doc.get("created_at"),
+            })
+    return result
+
+@api_router.post("/admin/approve-brand")
+async def approve_brand(data: BrandApprovalAction, request: Request):
+    user = await require_role(request, ["admin"])
+    if data.action == "approve":
+        await db.brand_profiles.update_one(
+            {"user_id": data.brand_id},
+            {"$set": {"brand_status": "approved"}}
+        )
+        await create_notification(data.brand_id, "Brand Approved!", "Your brand account has been approved. You can now create campaigns.", "general")
+        return {"message": "Brand approved"}
+    else:
+        await db.brand_profiles.update_one(
+            {"user_id": data.brand_id},
+            {"$set": {"brand_status": "rejected"}}
+        )
+        await create_notification(data.brand_id, "Brand Application Rejected", "Your brand account application was not approved.", "general")
+        return {"message": "Brand rejected"}
+
+# ======================== ADMIN BROADCAST NOTIFICATIONS ========================
+
+@api_router.post("/admin/broadcast")
+async def admin_broadcast(data: AdminBroadcast, request: Request):
+    user = await require_role(request, ["admin"])
+    
+    if data.target == "individual":
+        if not data.target_user_id:
+            raise HTTPException(status_code=400, detail="target_user_id required for individual messages")
+        await create_notification(data.target_user_id, data.title, data.body, "general")
+        return {"message": "Notification sent to user", "count": 1}
+    
+    query = {"role": {"$ne": "admin"}}
+    if data.target == "influencers":
+        query["role"] = "influencer"
+    elif data.target == "brands":
+        query["role"] = "brand"
+    
+    users = await db.users.find(query, {"_id": 0, "user_id": 1}).to_list(5000)
+    count = 0
+    for u in users:
+        await create_notification(u["user_id"], data.title, data.body, "general")
+        count += 1
+    
+    return {"message": f"Broadcast sent to {count} users", "count": count}
+
+@api_router.get("/admin/user-search")
+async def admin_user_search(request: Request, q: str = ""):
+    """Search users for individual notification targeting"""
+    await require_role(request, ["admin"])
+    if len(q) < 2:
+        return []
+    query = {
+        "role": {"$ne": "admin"},
+        "$or": [
+            {"name": {"$regex": q, "$options": "i"}},
+            {"email": {"$regex": q, "$options": "i"}},
+            {"username": {"$regex": q, "$options": "i"}}
+        ]
+    }
+    users = await db.users.find(query, {"_id": 0, "password_hash": 0, "security_answer": 0}).limit(10).to_list(10)
+    return [{"user_id": u["user_id"], "name": u.get("name"), "email": u.get("email"), "role": u["role"]} for u in users]
+
+# ======================== PUSH SUBSCRIPTION ========================
+
+@api_router.get("/push/vapid-key")
+async def get_vapid_key():
+    return {"public_key": VAPID_PUBLIC_KEY}
+
+@api_router.post("/push/subscribe")
+async def push_subscribe(data: PushSubscription, request: Request):
+    user = await get_current_user(request)
+    existing = await db.push_subscriptions.find_one({"endpoint": data.endpoint})
+    if existing:
+        await db.push_subscriptions.update_one(
+            {"endpoint": data.endpoint},
+            {"$set": {"user_id": user["user_id"], "keys": data.keys}}
+        )
+    else:
+        await db.push_subscriptions.insert_one({
+            "user_id": user["user_id"],
+            "endpoint": data.endpoint,
+            "keys": data.keys,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+    return {"message": "Subscribed to push notifications"}
+
+@api_router.post("/push/unsubscribe")
+async def push_unsubscribe(request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    await db.push_subscriptions.delete_one({"endpoint": body.get("endpoint"), "user_id": user["user_id"]})
+    return {"message": "Unsubscribed"}
 
 # ======================== PUBLIC ROUTES ========================
 
@@ -2002,6 +2228,30 @@ async def create_notification(user_id: str, title: str, message: str, notif_type
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.notifications.insert_one(notification)
+    # Trigger push notification in background
+    try:
+        await send_push_to_user(user_id, title, message)
+    except Exception as e:
+        logger.debug(f"Push notification failed for {user_id}: {e}")
+
+async def send_push_to_user(user_id: str, title: str, body: str):
+    """Send web push notification to all subscriptions for a user"""
+    subs = await db.push_subscriptions.find({"user_id": user_id}, {"_id": 0}).to_list(10)
+    if not subs or not VAPID_PRIVATE_KEY:
+        return
+    for sub in subs:
+        try:
+            webpush(
+                subscription_info={"endpoint": sub["endpoint"], "keys": sub["keys"]},
+                data=json_module.dumps({"title": title, "body": body, "icon": "/logo192.png"}),
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": f"mailto:{VAPID_CLAIMS_EMAIL}"}
+            )
+        except WebPushException as e:
+            if e.response and e.response.status_code in (404, 410):
+                await db.push_subscriptions.delete_one({"endpoint": sub["endpoint"]})
+        except Exception:
+            pass
 
 async def process_referral_bonus(user_id: str, amount: float, bonus_type: str):
     """Process referral bonus when a user earns money or creates campaign"""
@@ -2116,6 +2366,12 @@ async def startup_event():
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
         )
+    
+    # Backfill brand_status for existing brands
+    await db.brand_profiles.update_many(
+        {"brand_status": {"$exists": False}},
+        {"$set": {"brand_status": "approved"}}
+    )
 
 # Include the router
 # ======================== SOCIAL FEED ========================

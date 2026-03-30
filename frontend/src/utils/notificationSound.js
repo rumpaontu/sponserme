@@ -1,0 +1,58 @@
+/* SponsorMe Notification Sound Utility
+   Generates a premium "ping" notification sound using Web Audio API.
+   Zero file loading — synthesized in-browser. */
+
+let audioCtx = null;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  return audioCtx;
+}
+
+export function playNotificationSound() {
+  try {
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+
+    // Primary tone — clean high ping
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(880, now);
+    osc1.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
+    gain1.gain.setValueAtTime(0.15, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.4);
+
+    // Harmonic overtone — subtle shimmer
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(1760, now + 0.05);
+    gain2.gain.setValueAtTime(0.06, now + 0.05);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.05);
+    osc2.stop(now + 0.3);
+  } catch (e) {
+    // Silently fail — audio is non-critical
+  }
+}
+
+// Pre-warm audio context on first user interaction
+export function initAudio() {
+  document.addEventListener('click', function warmUp() {
+    getAudioContext();
+    document.removeEventListener('click', warmUp);
+  }, { once: true });
+}

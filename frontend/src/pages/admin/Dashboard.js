@@ -2,16 +2,10 @@ import React, { useEffect, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Link } from 'react-router-dom';
 import { 
-  Users, 
-  Megaphone, 
-  DollarSign, 
-  TrendingUp,
-  Clock,
-  CheckCircle2,
-  ArrowRight
+  Users, Megaphone, DollarSign, TrendingUp, Clock,
+  ArrowRight, Building2, ShieldAlert, Send, UserCog, ShieldCheck
 } from 'lucide-react';
 
 const AdminDashboard = () => {
@@ -31,7 +25,6 @@ const AdminDashboard = () => {
         fetch(`${API}/admin/stats`, { headers }),
         fetch(`${API}/admin/finance`, { headers })
       ]);
-
       if (statsRes.ok) setStats(await statsRes.json());
       if (financeRes.ok) setFinance(await financeRes.json());
     } catch (err) {
@@ -51,10 +44,73 @@ const AdminDashboard = () => {
     );
   }
 
+  const quickActions = [
+    {
+      to: '/admin/verification',
+      label: 'Influencer Approval',
+      count: stats?.pending_verifications || 0,
+      icon: ShieldCheck,
+      iconBg: 'bg-amber-100',
+      iconColor: 'text-amber-600',
+      countColor: 'text-[#6C63FF]',
+      hasAlert: (stats?.pending_verifications || 0) > 0,
+    },
+    {
+      to: '/admin/brand-approval',
+      label: 'Brand Approval',
+      count: stats?.pending_brands || 0,
+      icon: Building2,
+      iconBg: 'bg-cyan-100',
+      iconColor: 'text-cyan-600',
+      countColor: 'text-[#00D2FF]',
+      hasAlert: (stats?.pending_brands || 0) > 0,
+    },
+    {
+      to: '/admin/users',
+      label: 'User Management',
+      count: `${stats?.suspended_users || 0} suspended`,
+      icon: UserCog,
+      iconBg: 'bg-red-100',
+      iconColor: 'text-red-600',
+      countColor: 'text-red-500',
+      isText: true,
+    },
+    {
+      to: '/admin/composer',
+      label: 'Broadcast Message',
+      count: 'Send Now',
+      icon: Send,
+      iconBg: 'bg-[#6C63FF]/10',
+      iconColor: 'text-[#6C63FF]',
+      countColor: 'text-[#6C63FF]',
+      isText: true,
+    },
+    {
+      to: '/admin/finance',
+      label: 'Platform Revenue',
+      count: `৳${finance?.total_revenue?.toFixed(0) || '0'}`,
+      icon: TrendingUp,
+      iconBg: 'bg-green-100',
+      iconColor: 'text-green-600',
+      countColor: 'text-[#10B981]',
+      isText: true,
+    },
+    {
+      to: '/admin/payouts',
+      label: 'Pending Payouts',
+      count: `৳${finance?.pending_payouts?.toFixed(0) || '0'}`,
+      icon: DollarSign,
+      iconBg: 'bg-blue-100',
+      iconColor: 'text-blue-600',
+      countColor: 'text-[#00D2FF]',
+      isText: true,
+    },
+  ];
+
   const statCards = [
     { label: 'Total Users', value: stats?.total_users || 0, icon: Users, color: 'text-[#6C63FF]', bg: 'bg-[#6C63FF]/10' },
     { label: 'Influencers', value: stats?.total_influencers || 0, icon: Users, color: 'text-[#10B981]', bg: 'bg-[#10B981]/10' },
-    { label: 'Brands', value: stats?.total_brands || 0, icon: Users, color: 'text-[#00D2FF]', bg: 'bg-[#00D2FF]/10' },
+    { label: 'Brands', value: stats?.total_brands || 0, icon: Building2, color: 'text-[#00D2FF]', bg: 'bg-[#00D2FF]/10' },
     { label: 'Active Campaigns', value: stats?.active_campaigns || 0, icon: Megaphone, color: 'text-[#F59E0B]', bg: 'bg-[#F59E0B]/10' }
   ];
 
@@ -68,58 +124,32 @@ const AdminDashboard = () => {
           <p className="text-zinc-500 mt-1">Welcome back, {user?.name}. Here's your platform overview.</p>
         </div>
 
-        {/* Quick Actions */}
-        <div className="grid md:grid-cols-3 gap-4">
-          <Link to="/admin/verification">
-            <Card className="border-zinc-200 hover:border-[#6C63FF] transition-colors cursor-pointer">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-yellow-100 flex items-center justify-center">
-                    <Clock className="w-6 h-6 text-yellow-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-zinc-900">Pending Verifications</p>
-                    <p className="text-2xl font-bold text-[#6C63FF]">{stats?.pending_verifications || 0}</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-5 h-5 text-zinc-400" />
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link to="/admin/finance">
-            <Card className="border-zinc-200 hover:border-[#6C63FF] transition-colors cursor-pointer">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-green-100 flex items-center justify-center">
-                    <TrendingUp className="w-6 h-6 text-green-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-zinc-900">Platform Revenue</p>
-                    <p className="text-2xl font-bold text-[#10B981]">৳{finance?.total_revenue?.toFixed(2) || '0.00'}</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-5 h-5 text-zinc-400" />
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link to="/admin/payouts">
-            <Card className="border-zinc-200 hover:border-[#6C63FF] transition-colors cursor-pointer">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center">
-                    <DollarSign className="w-6 h-6 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-zinc-900">Pending Payouts</p>
-                    <p className="text-2xl font-bold text-[#00D2FF]">৳{finance?.pending_payouts?.toFixed(2) || '0.00'}</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-5 h-5 text-zinc-400" />
-              </CardContent>
-            </Card>
-          </Link>
+        {/* Quick Actions Grid */}
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {quickActions.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link key={item.to} to={item.to}>
+                <Card className={`border-zinc-200 hover:border-[#6C63FF] transition-all cursor-pointer hover:shadow-sm ${item.hasAlert ? 'ring-1 ring-amber-200' : ''}`}>
+                  <CardContent className="p-5 flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className={`w-12 h-12 rounded-xl ${item.iconBg} flex items-center justify-center relative`}>
+                        <Icon className={`w-6 h-6 ${item.iconColor}`} />
+                        {item.hasAlert && (
+                          <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="font-semibold text-zinc-900 text-sm">{item.label}</p>
+                        <p className={`text-xl font-bold ${item.countColor}`}>{item.count}</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-5 h-5 text-zinc-300" />
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
 
         {/* Stats Grid */}
