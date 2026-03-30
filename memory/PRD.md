@@ -88,16 +88,26 @@
 - **Public Portfolio URLs** (`/u/username`) — shareable pages for influencers and brands, auto-generated username
 - **Niche/Category Selection** — influencers pick up to 5 categories (Fashion, Tech, etc.) on profile
 - **Portfolio Links** — shareable URL displayed on both influencer and brand profile pages
-- **AI Vision Enhanced** — auto-notifies brand + influencer on AI verification results
+- **AI Vision Enhanced** — auto-notifies brand + influencer on AI verification results (approvals + rejections)
 - Currency: ৳ (Bangladeshi Taka) everywhere
+
+### Phase 6 - Admin Verification Enhancement (DONE - Mar 2026)
+- **Enhanced Verification Queue** — redesigned admin verification cards with:
+  - Prominent social media link buttons (Facebook/Instagram/TikTok/YouTube) with platform-colored styling
+  - "View Profile" button linking to public portfolio (`/u/username`)
+  - Bio, categories, and username display
+  - Profile picture support
+  - "No social media links submitted" indicator when links are missing
+  - Clean "Assign Tier & Approve" footer section
+- Backend enriched to include `username`, `profile_picture`, and `categories` in verification queue API
 
 ---
 
 ## Pending / Upcoming Tasks
 
-### P0 - AI Vision E2E (NOT STARTED — Needs Emergent LLM Key credits)
-- E2E test AI Vision (Gemini 3 Flash) for screenshot verification
-- Backend has `LlmChat` scaffolded but needs actual API key usage
+### P0 - AI Vision E2E (DONE - Mar 2026)
+- AI Vision (Gemini 3 Flash) fully integrated and tested E2E
+- Auto-notifies both on approvals and rejections
 
 ### P1 - SendGrid Email Notifications (NOT STARTED — Needs API Key)
 - Email notifications for task matching

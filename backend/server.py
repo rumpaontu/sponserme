@@ -1417,7 +1417,14 @@ async def get_verification_queue(request: Request):
     for p in profiles:
         user_doc = await db.users.find_one({"user_id": p["user_id"]}, {"_id": 0})
         if user_doc:
-            result.append({**p, "email": user_doc["email"], "name": user_doc["name"]})
+            result.append({
+                **p,
+                "email": user_doc["email"],
+                "name": user_doc["name"],
+                "username": user_doc.get("username"),
+                "profile_picture": p.get("profile_picture"),
+                "categories": p.get("categories", []),
+            })
     
     return result
 
