@@ -141,10 +141,11 @@
 ---
 
 ### Bug Fix - Admin Actions & Profile Sync (DONE - Mar 2026)
-- **Fixed Task Approval/Rejection**: Added missing `toast` import to `TaskReview.js` — admin approve/reject now shows success/error toasts
-- **Fixed Deposit Approval/Rejection**: Added missing `toast` import to `Finance.js` — deposit processing, fee save, payment info save all show toasts
-- **Fixed Profile Save on Mobile**: Base64 profile pictures exceeded CDN body size limit (HTTP 403). Changed to upload images via `/api/upload/image` multipart endpoint first, then save only URL path in profile JSON
-- **Fixed Verification Status Display**: Null/undefined `verification_status` now correctly shows "Pending" message instead of "Rejected"
+- **Fixed Task Approval/Rejection**: Added missing `toast` import to `TaskReview.js`
+- **Fixed Deposit Approval/Rejection**: Added missing `toast` import to `Finance.js`
+- **Fixed Login Crash (500→401)**: `verify_password()` crashed with `ValueError: Invalid salt` for Google OAuth accounts (no password hash). Added null check + try/except.
+- **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit (HTTP 403). Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup done.
+- **Fixed Verification Status Display**: Null/undefined status now shows "Pending" not "Rejected"
 
 ### Phase 10 - Support System (DONE - Mar 2026)
 - **Admin Support Center** (`/admin/support`) — dual-tab interface (Inbox + Settings)
