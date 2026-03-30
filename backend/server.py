@@ -1954,6 +1954,24 @@ async def verify_screenshot_ai(submission_id: str, screenshot_base64: str, campa
                     f"Your submission passed AI verification with {result.get('confidence', 0)}% confidence.",
                     "submission_status"
                 )
+        else:
+            submission = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
+            if submission:
+                notes = result.get("notes", "Does not meet verification criteria")
+                await create_notification(
+                    submission["influencer_id"],
+                    "AI Verification Failed",
+                    f"Your submission did not pass AI verification. Reason: {notes[:100]}",
+                    "submission_status"
+                )
+                campaign_doc = await db.campaigns.find_one({"campaign_id": campaign.get("campaign_id")}, {"_id": 0})
+                if campaign_doc:
+                    await create_notification(
+                        campaign_doc["brand_id"],
+                        "AI Rejected Submission",
+                        f"A submission for '{campaign_doc['title']}' failed AI verification. Reason: {notes[:80]}",
+                        "submission_status"
+                    )
         
         logger.info(f"AI verification complete for {submission_id}: {new_status}")
         
