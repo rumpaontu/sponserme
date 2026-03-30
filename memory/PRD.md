@@ -140,22 +140,43 @@
 
 ---
 
+### Phase 10 - Support System (DONE - Mar 2026)
+- **Admin Support Center** (`/admin/support`) — dual-tab interface (Inbox + Settings)
+  - Settings: WhatsApp number config + Live Chat toggle (enable/disable widget)
+  - Inbox: Real-time conversation list with unread badges, click to view messages, send replies
+  - Read receipts (single check = sent, double check = read)
+  - Sound alerts when new messages arrive (8s polling for conversations, 6s for messages)
+- **User Support Widget** — floating chat bubble (bottom-right) for influencer/brand users
+  - Menu with Live Chat + WhatsApp options
+  - Live Chat: real-time messaging with admin, unread badge when widget closed
+  - WhatsApp: opens wa.me link with admin-configured number
+  - Hidden for admin users, hidden when both options disabled
+  - Sound alerts for new admin replies (5s polling when open, 15s when closed)
+- **Backend**: Support config (`support_config` collection), Chat conversations + messages (`chat_conversations`, `chat_messages`)
+
+---
+
 ## Pending / Upcoming Tasks
 
 ### P0 - AI Vision E2E (DONE - Mar 2026)
 - AI Vision (Gemini 3 Flash) fully integrated and tested E2E
 - Auto-notifies both on approvals and rejections
 
-### P1 - SendGrid Email Notifications (NOT STARTED — Needs API Key)
+### P1 - Link Tracking Frontend (NOT STARTED)
+- Build UI for commission/affiliate campaign link tracking (backend endpoints exist)
+
+### P2 - SendGrid Email Notifications (NOT STARTED — Needs API Key)
 - Email notifications for task matching
 - Influencer receive emails when campaigns match their tier
 - Requires user's SendGrid API key
 
-### P2 - Additional Features (NOT STARTED)
-- Link Tracking frontend integration for Commission/Affiliate Model
+### P3 - Additional Features (NOT STARTED)
 - In-app messaging between Brand & Influencer
 - Video post support in Social Feed
 - Trending posts section in Social Feed
+
+### P4 - Refactoring (NOT STARTED)
+- Refactor `server.py` (>2800 lines) into modular FastAPI routers
 
 ---
 
@@ -171,3 +192,7 @@
 - `GET /api/profile/brand/{user_id}` (public profile)
 - `GET /api/profile/influencer/{user_id}` (public profile)
 - `GET /api/referral/stats`
+- `GET /api/support/config` (public)
+- `GET /api/admin/support-config`, `PUT /api/admin/support-config`
+- `GET /api/chat/conversations`, `GET /api/chat/messages/{id}`, `POST /api/chat/admin/reply/{id}`
+- `POST /api/chat/send`, `GET /api/chat/my-conversation`
