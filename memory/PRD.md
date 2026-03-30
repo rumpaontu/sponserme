@@ -140,6 +140,12 @@
 
 ---
 
+### Bug Fix - Admin Actions & Profile Sync (DONE - Mar 2026)
+- **Fixed Task Approval/Rejection**: Added missing `toast` import to `TaskReview.js` — admin approve/reject now shows success/error toasts
+- **Fixed Deposit Approval/Rejection**: Added missing `toast` import to `Finance.js` — deposit processing, fee save, payment info save all show toasts
+- **Fixed Profile Save**: Improved error handling in Influencer & Brand profile pages to surface actual server error messages instead of generic failures
+- **Fixed Verification Sync**: Confirmed API works correctly — admin verify → user profile shows "Verified" immediately (was masked by toast import bugs)
+
 ### Phase 10 - Support System (DONE - Mar 2026)
 - **Admin Support Center** (`/admin/support`) — dual-tab interface (Inbox + Settings)
   - Settings: WhatsApp number config + Live Chat toggle (enable/disable widget)
