@@ -318,6 +318,13 @@ class PaymentMethodUpdate(BaseModel):
     logo_url: Optional[str] = None
     is_active: Optional[bool] = None
 
+class SupportConfigUpdate(BaseModel):
+    whatsapp_number: Optional[str] = None
+    live_chat_enabled: Optional[bool] = None
+
+class ChatMessage(BaseModel):
+    message: str
+
 # ======================== AUTH HELPERS ========================
 
 def hash_password(password: str) -> str:
@@ -2032,6 +2039,181 @@ async def get_active_payment_methods():
     """Public: get only active payment methods for deposit page"""
     methods = await db.payment_methods.find({"is_active": True}, {"_id": 0}).sort("created_at", 1).to_list(50)
     return methods
+
+# ======================== SUPPORT CONFIGURATION ========================
+
+@api_router.get("/support/config")
+async def get_support_config():
+    """Public: get support config for user-side widget"""
+    config = await db.support_config.find_one({"config_id": "support"}, {"_id": 0})
+    if not config:
+        config = {"whatsapp_number": "", "live_chat_enabled": True}
+    return {"whatsapp_number": config.get("whatsapp_number", ""), "live_chat_enabled": config.get("live_chat_enabled", True)}
+
+@api_router.get("/admin/support-config")
+async def get_admin_support_config(request: Request):
+    await require_role(request, ["admin"])
+    config = await db.support_config.find_one({"config_id": "support"}, {"_id": 0})
+    if not config:
+        config = {"config_id": "support", "whatsapp_number": "", "live_chat_enabled": True}
+    return config
+
+@api_router.put("/admin/support-config")
+async def update_support_config(data: SupportConfigUpdate, request: Request):
+    await require_role(request, ["admin"])
+    update_fields = {k: v for k, v in data.dict().items() if v is not None}
+    update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.support_config.update_one(
+        {"config_id": "support"},
+        {"$set": update_fields},
+        upsert=True
+    )
+    return {"message": "Support config updated"}
+
+# ======================== LIVE CHAT ========================
+
+@api_router.get("/chat/conversations")
+async def get_admin_conversations(request: Request):
+    """Admin: list all chat conversations with last message and unread count"""
+    await require_role(request, ["admin"])
+    convos = await db.chat_conversations.find({}, {"_id": 0}).sort("last_message_at", -1).to_list(100)
+    enriched = []
+    for c in convos:
+        user_doc = await db.users.find_one({"user_id": c["user_id"]}, {"_id": 0, "password_hash": 0})
+        if user_doc:
+            unread = await db.chat_messages.count_documents({"conversation_id": c["conversation_id"], "sender": "user", "read_by_admin": False})
+            enriched.append({
+                **c,
+                "user_name": user_doc.get("name"),
+                "user_email": user_doc.get("email"),
+                "user_role": user_doc.get("role"),
+                "unread_count": unread
+            })
+    return enriched
+
+@api_router.get("/chat/messages/{conversation_id}")
+async def get_chat_messages(conversation_id: str, request: Request):
+    """Get messages for a conversation (admin or the owning user)"""
+    user = await get_current_user(request)
+    convo = await db.chat_conversations.find_one({"conversation_id": conversation_id}, {"_id": 0})
+    if not convo:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if user["role"] != "admin" and convo["user_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    messages = await db.chat_messages.find({"conversation_id": conversation_id}, {"_id": 0}).sort("created_at", 1).to_list(200)
+    
+    # Mark messages as read
+    if user["role"] == "admin":
+        await db.chat_messages.update_many(
+            {"conversation_id": conversation_id, "sender": "user", "read_by_admin": False},
+            {"$set": {"read_by_admin": True}}
+        )
+    else:
+        await db.chat_messages.update_many(
+            {"conversation_id": conversation_id, "sender": "admin", "read_by_user": False},
+            {"$set": {"read_by_user": True}}
+        )
+    
+    return messages
+
+@api_router.post("/chat/send")
+async def user_send_message(data: ChatMessage, request: Request):
+    """User sends a message (creates conversation if first time)"""
+    user = await get_current_user(request)
+    
+    convo = await db.chat_conversations.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not convo:
+        convo_id = f"conv_{uuid.uuid4().hex[:12]}"
+        convo = {
+            "conversation_id": convo_id,
+            "user_id": user["user_id"],
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "last_message_at": datetime.now(timezone.utc).isoformat(),
+            "last_message": data.message[:100]
+        }
+        await db.chat_conversations.insert_one(convo)
+    else:
+        convo_id = convo["conversation_id"]
+        await db.chat_conversations.update_one(
+            {"conversation_id": convo_id},
+            {"$set": {"last_message_at": datetime.now(timezone.utc).isoformat(), "last_message": data.message[:100]}}
+        )
+    
+    msg = {
+        "message_id": f"msg_{uuid.uuid4().hex[:12]}",
+        "conversation_id": convo_id,
+        "sender": "user",
+        "sender_id": user["user_id"],
+        "sender_name": user["name"],
+        "message": data.message,
+        "read_by_admin": False,
+        "read_by_user": True,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.chat_messages.insert_one(msg)
+    
+    # Notify admins
+    admins = await db.users.find({"role": "admin"}, {"_id": 0, "user_id": 1}).to_list(10)
+    for admin in admins:
+        await create_notification(admin["user_id"], "New Support Message", f"{user['name']}: {data.message[:60]}", "chat")
+    
+    return {"message": "Sent", "conversation_id": convo_id}
+
+@api_router.post("/chat/admin/reply/{conversation_id}")
+async def admin_reply(conversation_id: str, data: ChatMessage, request: Request):
+    """Admin replies to a conversation"""
+    admin = await require_role(request, ["admin"])
+    
+    convo = await db.chat_conversations.find_one({"conversation_id": conversation_id}, {"_id": 0})
+    if not convo:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    
+    await db.chat_conversations.update_one(
+        {"conversation_id": conversation_id},
+        {"$set": {"last_message_at": datetime.now(timezone.utc).isoformat(), "last_message": f"Admin: {data.message[:80]}"}}
+    )
+    
+    msg = {
+        "message_id": f"msg_{uuid.uuid4().hex[:12]}",
+        "conversation_id": conversation_id,
+        "sender": "admin",
+        "sender_id": admin["user_id"],
+        "sender_name": "Support Team",
+        "message": data.message,
+        "read_by_admin": True,
+        "read_by_user": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.chat_messages.insert_one(msg)
+    
+    # Notify user
+    await create_notification(convo["user_id"], "Support Reply", data.message[:80], "chat")
+    
+    return {"message": "Reply sent"}
+
+@api_router.get("/chat/my-conversation")
+async def get_my_conversation(request: Request):
+    """User: get their own conversation"""
+    user = await get_current_user(request)
+    convo = await db.chat_conversations.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not convo:
+        return {"conversation_id": None, "messages": []}
+    messages = await db.chat_messages.find({"conversation_id": convo["conversation_id"]}, {"_id": 0}).sort("created_at", 1).to_list(200)
+    # Mark admin messages as read
+    await db.chat_messages.update_many(
+        {"conversation_id": convo["conversation_id"], "sender": "admin", "read_by_user": False},
+        {"$set": {"read_by_user": True}}
+    )
+    unread = await db.chat_messages.count_documents({"conversation_id": convo["conversation_id"], "sender": "admin", "read_by_user": False})
+    return {"conversation_id": convo["conversation_id"], "messages": messages, "unread_count": unread}
+
+@api_router.get("/chat/admin/unread-total")
+async def admin_unread_total(request: Request):
+    """Admin: get total unread chat messages"""
+    await require_role(request, ["admin"])
+    total = await db.chat_messages.count_documents({"sender": "user", "read_by_admin": False})
+    return {"unread_total": total}
 
 # ======================== ADMIN TASK REVIEW (Manual Verification) ========================
 
