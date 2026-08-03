@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/App';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -37,7 +38,8 @@ const colorMap = {
 };
 
 const Notifications = () => {
-  const { token, API } = useAuth();
+  const { token, user, API } = useAuth();
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -137,7 +139,12 @@ const Notifications = () => {
                 <Card
                   key={n.notification_id}
                   className={`border-zinc-200 transition-all cursor-pointer hover:shadow-sm ${!n.is_read ? 'bg-[#6C63FF]/[0.02] border-l-4 border-l-[#6C63FF]' : ''}`}
-                  onClick={() => !n.is_read && markAsRead(n.notification_id)}
+                  onClick={() => {
+                    if (!n.is_read) markAsRead(n.notification_id);
+                    if (n.title === 'Campaign Invitation!' && user?.role === 'influencer') {
+                      navigate('/influencer/tasks');
+                    }
+                  }}
                   data-testid={`notification-${n.notification_id}`}
                 >
                   <CardContent className="p-4 flex items-start gap-3">

@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { getUploadUrl } from '@/utils/uploadUrl';
+import { toast } from 'sonner';
 import {
   Plus, Pencil, Trash2, Upload, Loader2, CreditCard, Image as ImageIcon,
   CheckCircle2, XCircle, X

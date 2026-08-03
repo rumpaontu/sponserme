@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { getUploadUrl } from '@/utils/uploadUrl';
+import { toast } from 'sonner';
 import { 
   Wallet, ArrowUpCircle, Clock, CheckCircle2, XCircle,
   Copy, Loader2, Lock, TrendingUp, Gift, Share2,
@@ -130,6 +131,7 @@ const BrandWallet = () => {
       const res = await fetch(`${API}/brand/deposit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
         body: JSON.stringify({
           amount: parseFloat(depositData.amount),
           payment_method: selectedMethod.name,

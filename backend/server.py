@@ -668,24 +668,65 @@ async def get_matching_tasks(request: Request):
         return {"tasks": [], "message": "Complete verification to see tasks"}
     
     tier_order = {"1k+": 1, "5k+": 2, "10k+": 3, "50k+": 4, "100k+": 5}
-    user_tier = profile.get("follower_tier")
-    user_platforms = profile.get("verified_platforms", [])
+    user_tier = profile.get("follower_tier", "")
+    user_tier_val = tier_order.get(user_tier, 0)
+    user_platforms = set(profile.get("verified_platforms", []))
+    user_categories = set(c.lower() for c in (profile.get("categories") or []))
     
-    if not user_tier or not user_platforms:
-        return {"tasks": [], "message": "No verified platforms"}
-    
-    # Find campaigns matching user's tier and platforms
-    campaigns = await db.campaigns.find({"status": "active"}, {"_id": 0}).to_list(100)
-    matching = []
+    campaigns = await db.campaigns.find({"status": "active"}, {"_id": 0}).to_list(200)
+    results = []
     
     for c in campaigns:
-        campaign_tier = c.get("min_follower_tier")
-        if tier_order.get(user_tier, 0) >= tier_order.get(campaign_tier, 0):
-            platform_match = any(p in user_platforms for p in c.get("platforms", []))
-            if platform_match and c.get("slots_filled", 0) < c.get("slots_available", 0):
-                matching.append(c)
+        if c.get("slots_filled", 0) >= c.get("slots_available", 0):
+            continue
+        
+        # Calculate match score
+        score = 0
+        max_score = 0
+        missing = []
+        
+        # Tier check (40 points)
+        max_score += 40
+        campaign_tier = c.get("min_follower_tier", "1k+")
+        campaign_tier_val = tier_order.get(campaign_tier, 0)
+        if user_tier_val >= campaign_tier_val:
+            score += 40
+        else:
+            missing.append(f"Requires {campaign_tier} followers; You have {user_tier or 'none'}")
+        
+        # Platform check (40 points)
+        max_score += 40
+        campaign_platforms = set(c.get("platforms", []))
+        platform_overlap = user_platforms & campaign_platforms
+        if campaign_platforms and platform_overlap:
+            score += int(40 * len(platform_overlap) / len(campaign_platforms))
+            if platform_overlap != campaign_platforms:
+                diff = campaign_platforms - user_platforms
+                missing.append(f"Missing platforms: {', '.join(diff)}")
+        elif campaign_platforms:
+            missing.append(f"Requires platforms: {', '.join(campaign_platforms)}")
+        
+        # Category check (20 points)
+        max_score += 20
+        campaign_cats = set(cat.lower() for cat in (c.get("categories") or []))
+        if campaign_cats and user_categories:
+            cat_overlap = user_categories & campaign_cats
+            if cat_overlap:
+                score += int(20 * len(cat_overlap) / len(campaign_cats))
+        elif not campaign_cats:
+            score += 20  # No category restriction = full score
+        
+        match_pct = int((score / max_score) * 100) if max_score > 0 else 0
+        can_apply = user_tier_val >= campaign_tier_val and bool(platform_overlap if campaign_platforms else True)
+        
+        c["match_score"] = match_pct
+        c["match_details"] = missing
+        c["can_apply"] = can_apply
+        results.append(c)
     
-    return {"tasks": matching}
+    # Sort by match score descending
+    results.sort(key=lambda x: x["match_score"], reverse=True)
+    return {"tasks": results}
 
 @api_router.get("/influencer/submissions")
 async def get_my_submissions(request: Request):
@@ -882,10 +923,94 @@ async def invite_influencer_to_campaign(request: Request):
         influencer_id,
         "Campaign Invitation!",
         f"{brand_name} invited you to campaign: {campaign['title']}",
-        "task_match"
+        "task_match",
+        {"invite_id": invite["invite_id"], "campaign_id": campaign_id}
     )
     
     return {"message": "Invitation sent", "invite_id": invite["invite_id"]}
+
+@api_router.get("/influencer/invitations")
+async def get_influencer_invitations(request: Request):
+    user = await require_role(request, ["influencer"])
+    invites = await db.campaign_invites.find(
+        {"influencer_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(50)
+    
+    for inv in invites:
+        campaign = await db.campaigns.find_one({"campaign_id": inv["campaign_id"]}, {"_id": 0})
+        if campaign:
+            brand_profile = await db.brand_profiles.find_one({"user_id": campaign.get("brand_id")}, {"_id": 0})
+            inv["campaign"] = {
+                "title": campaign.get("title"),
+                "description": campaign.get("description"),
+                "requirements": campaign.get("requirements"),
+                "payment_model": campaign.get("payment_model"),
+                "fixed_pay_amount": campaign.get("fixed_pay_amount", 0),
+                "commission_percentage": campaign.get("commission_percentage", 0),
+                "total_budget": campaign.get("total_budget", 0),
+                "deadline": campaign.get("deadline"),
+                "platforms": campaign.get("platforms", []),
+                "target_link": campaign.get("target_link"),
+                "campaign_image_url": campaign.get("campaign_image_url"),
+                "brand_name": campaign.get("brand_name", ""),
+                "brand_logo": (brand_profile or {}).get("logo_url") or (brand_profile or {}).get("profile_picture"),
+            }
+    return invites
+
+@api_router.post("/influencer/invitations/{invite_id}/respond")
+async def respond_to_invitation(invite_id: str, request: Request):
+    user = await require_role(request, ["influencer"])
+    body = await request.json()
+    action = body.get("action")  # "accept" or "decline"
+    decline_reason = body.get("decline_reason", "")
+    
+    invite = await db.campaign_invites.find_one(
+        {"invite_id": invite_id, "influencer_id": user["user_id"]}, {"_id": 0}
+    )
+    if not invite:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    if invite.get("status") != "pending":
+        raise HTTPException(status_code=400, detail=f"Invitation already {invite['status']}")
+    
+    if action == "accept":
+        await db.campaign_invites.update_one(
+            {"invite_id": invite_id},
+            {"$set": {"status": "accepted", "responded_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        # Notify the brand
+        campaign = await db.campaigns.find_one({"campaign_id": invite["campaign_id"]}, {"_id": 0})
+        inf_profile = await db.influencer_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        inf_name = (inf_profile or {}).get("display_name", "An influencer")
+        await create_notification(
+            invite["brand_id"],
+            "Invitation Accepted!",
+            f"{inf_name} accepted your invitation for: {(campaign or {}).get('title', 'Campaign')}",
+            "submission_status"
+        )
+        return {"message": "Invitation accepted"}
+    
+    elif action == "decline":
+        await db.campaign_invites.update_one(
+            {"invite_id": invite_id},
+            {"$set": {
+                "status": "declined",
+                "decline_reason": decline_reason,
+                "responded_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        campaign = await db.campaigns.find_one({"campaign_id": invite["campaign_id"]}, {"_id": 0})
+        inf_profile = await db.influencer_profiles.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        inf_name = (inf_profile or {}).get("display_name", "An influencer")
+        reason_text = f" Reason: {decline_reason}" if decline_reason else ""
+        await create_notification(
+            invite["brand_id"],
+            "Invitation Declined",
+            f"{inf_name} declined your invitation for: {(campaign or {}).get('title', 'Campaign')}.{reason_text}",
+            "submission_status"
+        )
+        return {"message": "Invitation declined"}
+    
+    raise HTTPException(status_code=400, detail="Action must be 'accept' or 'decline'")
 
 @api_router.get("/brand/campaigns/{campaign_id}/analytics")
 async def get_campaign_analytics(campaign_id: str, request: Request):
@@ -2653,7 +2778,7 @@ async def verify_screenshot_ai(submission_id: str, screenshot_base64: str, campa
 
 # ======================== NOTIFICATION HELPERS ========================
 
-async def create_notification(user_id: str, title: str, message: str, notif_type: str):
+async def create_notification(user_id: str, title: str, message: str, notif_type: str, metadata: dict = None):
     notification = {
         "notification_id": f"notif_{uuid.uuid4().hex[:12]}",
         "user_id": user_id,
@@ -2663,6 +2788,8 @@ async def create_notification(user_id: str, title: str, message: str, notif_type
         "is_read": False,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
+    if metadata:
+        notification["metadata"] = metadata
     await db.notifications.insert_one(notification)
     # Trigger push notification in background
     try:

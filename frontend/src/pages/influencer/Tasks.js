@@ -4,12 +4,16 @@ import { useAuth } from '@/App';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Link } from 'react-router-dom';
 import { getUploadUrl } from '@/utils/uploadUrl';
+import { toast } from 'sonner';
 import { 
   Facebook, Instagram, Youtube, Upload, Clock, CheckCircle2, XCircle,
-  Banknote, Link2, Image as ImageIcon, Loader2, Lock, ExternalLink, Eye, Download
+  Banknote, Link2, Image as ImageIcon, Loader2, Lock, ExternalLink, Eye,
+  Zap, AlertTriangle, Mail, ThumbsUp, ThumbsDown, CalendarClock, Target,
+  Users, Sparkles, Info
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -38,30 +42,49 @@ const getPlatformColor = (p) => {
   }
 };
 
+const MatchBadge = ({ score }) => {
+  let bg, text;
+  if (score >= 80) { bg = 'bg-emerald-100'; text = 'text-emerald-700'; }
+  else if (score >= 50) { bg = 'bg-amber-100'; text = 'text-amber-700'; }
+  else { bg = 'bg-red-100'; text = 'text-red-700'; }
+  return (
+    <Badge className={`${bg} ${text} gap-1 font-semibold`} data-testid="match-badge">
+      <Zap className="w-3 h-3" /> {score}% Match
+    </Badge>
+  );
+};
+
 const InfluencerTasks = () => {
-  const { token, API } = useAuth();
+  const { token, user, API } = useAuth();
   const [tasks, setTasks] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [enlargedImage, setEnlargedImage] = useState(null);
+  const [selectedInvite, setSelectedInvite] = useState(null);
+  const [inviteResponding, setInviteResponding] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+  const [showDeclineInput, setShowDeclineInput] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => { fetchData(); }, []);
 
   const fetchData = async () => {
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const [tasksRes, submissionsRes, profileRes] = await Promise.all([
+      const headers = { Authorization: `Bearer ${token}`, credentials: 'include' };
+      const [tasksRes, submissionsRes, profileRes, invitesRes] = await Promise.all([
         fetch(`${API}/influencer/tasks`, { headers }),
         fetch(`${API}/influencer/submissions`, { headers }),
-        fetch(`${API}/influencer/profile`, { headers })
+        fetch(`${API}/influencer/profile`, { headers }),
+        fetch(`${API}/influencer/invitations`, { headers })
       ]);
       if (tasksRes.ok) { const data = await tasksRes.json(); setTasks(data.tasks || []); }
       if (submissionsRes.ok) setSubmissions(await submissionsRes.json());
       if (profileRes.ok) setProfile(await profileRes.json());
+      if (invitesRes.ok) setInvitations(await invitesRes.json());
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
@@ -104,12 +127,30 @@ const InfluencerTasks = () => {
     finally { setSubmitting(null); }
   };
 
-  const isAlreadySubmitted = (campaignId) => submissions.some(s => s.campaign_id === campaignId);
-
-  const getImgUrl = (url) => {
-    if (!url) return null;
-    return getUploadUrl(url, API);
+  const respondToInvite = async (inviteId, action) => {
+    setInviteResponding(true);
+    try {
+      const res = await fetch(`${API}/influencer/invitations/${inviteId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action, decline_reason: action === 'decline' ? declineReason : '' })
+      });
+      if (res.ok) {
+        toast.success(action === 'accept' ? 'Invitation accepted!' : 'Invitation declined');
+        setSelectedInvite(null);
+        setShowDeclineInput(false);
+        setDeclineReason('');
+        fetchData();
+      } else {
+        const err = await res.json();
+        toast.error(err.detail || 'Action failed');
+      }
+    } catch { toast.error('Failed to respond'); }
+    finally { setInviteResponding(false); }
   };
+
+  const isAlreadySubmitted = (campaignId) => submissions.some(s => s.campaign_id === campaignId);
+  const getImgUrl = (url) => url ? getUploadUrl(url, API) : null;
 
   if (loading) {
     return (
@@ -122,6 +163,7 @@ const InfluencerTasks = () => {
   }
 
   const isVerified = profile?.verification_status === 'verified';
+  const pendingInvites = invitations.filter(i => i.status === 'pending');
 
   return (
     <DashboardLayout>
@@ -130,7 +172,7 @@ const InfluencerTasks = () => {
           <h1 className="text-2xl md:text-3xl font-bold text-zinc-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
             Available Tasks
           </h1>
-          <p className="text-zinc-500 mt-1">Browse and complete campaigns matching your profile.</p>
+          <p className="text-zinc-500 mt-1">Browse campaigns — your Smart Match score shows fit.</p>
         </div>
 
         {!isVerified && (
@@ -145,12 +187,57 @@ const InfluencerTasks = () => {
           </Card>
         )}
 
+        {/* Pending Invitations */}
+        {pendingInvites.length > 0 && (
+          <Card className="border-[#6C63FF]/30 bg-[#6C63FF]/[0.03]">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Mail className="w-5 h-5 text-[#6C63FF]" /> Campaign Invitations
+                <Badge className="bg-[#6C63FF] text-white ml-1">{pendingInvites.length}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {pendingInvites.map(inv => (
+                  <div
+                    key={inv.invite_id}
+                    className="flex items-center justify-between p-3 bg-white border border-zinc-200 rounded-xl cursor-pointer hover:border-[#6C63FF]/40 transition-colors"
+                    onClick={() => setSelectedInvite(inv)}
+                    data-testid={`invitation-${inv.invite_id}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {inv.campaign?.brand_logo ? (
+                        <img src={getImgUrl(inv.campaign.brand_logo)} alt="" className="w-10 h-10 rounded-lg object-cover bg-zinc-100" />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-[#6C63FF]/10 flex items-center justify-center">
+                          <Target className="w-5 h-5 text-[#6C63FF]" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-medium text-zinc-900 truncate">{inv.campaign?.title || 'Campaign'}</p>
+                        <p className="text-xs text-zinc-500">{inv.campaign?.brand_name}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge className="bg-[#6C63FF]/10 text-[#6C63FF]">
+                        {inv.campaign?.payment_model === 'fixed' ? `৳${inv.campaign?.fixed_pay_amount}` : `${inv.campaign?.commission_percentage}%`}
+                      </Badge>
+                      <ExternalLink className="w-4 h-4 text-zinc-400" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Campaign Grid */}
         {isVerified && tasks.length === 0 ? (
           <Card className="border-zinc-200">
             <CardContent className="p-12 text-center">
               <Clock className="w-16 h-16 text-zinc-300 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-zinc-900">No tasks available</h3>
-              <p className="text-zinc-500 mt-1">Check back later for new campaigns matching your profile.</p>
+              <p className="text-zinc-500 mt-1">Check back later for new campaigns.</p>
             </CardContent>
           </Card>
         ) : (
@@ -158,30 +245,24 @@ const InfluencerTasks = () => {
             {tasks.map((task) => {
               const submitted = isAlreadySubmitted(task.campaign_id);
               const campaignImg = getImgUrl(task.campaign_image_url);
+              const canApply = task.can_apply;
+              const matchScore = task.match_score || 0;
+              const matchDetails = task.match_details || [];
 
               return (
-                <Card key={task.campaign_id} className="border-zinc-200 card-hover overflow-hidden">
-                  {/* Campaign Image */}
+                <Card key={task.campaign_id} className={`border-zinc-200 card-hover overflow-hidden ${!canApply ? 'opacity-80' : ''}`}>
                   {campaignImg && (
                     <div className="relative h-36 bg-zinc-100 overflow-hidden">
-                      <img
-                        src={campaignImg}
-                        alt={task.title}
-                        className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform"
-                        onClick={() => setEnlargedImage(campaignImg)}
-                      />
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setEnlargedImage(campaignImg); }}
-                        className="absolute top-2 right-2 bg-black/50 text-white p-1.5 rounded-lg"
-                      >
+                      <img src={campaignImg} alt={task.title} className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" onClick={() => setEnlargedImage(campaignImg)} />
+                      <button onClick={(e) => { e.stopPropagation(); setEnlargedImage(campaignImg); }} className="absolute top-2 right-2 bg-black/50 text-white p-1.5 rounded-lg">
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   )}
 
                   <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
                         <CardTitle className="text-lg">{task.title}</CardTitle>
                         <p className="text-sm text-zinc-500 mt-1">
                           <Link to={`/profile/brand/${task.brand_id}`} className="text-[#6C63FF] hover:underline inline-flex items-center gap-1" data-testid={`brand-profile-link-${task.campaign_id}`}>
@@ -189,27 +270,22 @@ const InfluencerTasks = () => {
                           </Link>
                         </p>
                       </div>
-                      <Badge className={task.payment_model === 'fixed' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}>
-                        {task.payment_model === 'fixed' ? 'Fixed Pay' : 'Commission'}
-                      </Badge>
+                      <MatchBadge score={matchScore} />
                     </div>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-zinc-600 line-clamp-2 mb-3">{task.description}</p>
 
-                    {/* Target Link */}
                     {task.target_link && (
                       <a href={task.target_link} target="_blank" rel="noopener noreferrer"
                         className="flex items-center gap-2 p-2.5 mb-3 bg-[#6C63FF]/5 border border-[#6C63FF]/20 rounded-lg text-sm text-[#6C63FF] hover:bg-[#6C63FF]/10 transition-colors"
-                        data-testid={`target-link-${task.campaign_id}`}
-                      >
+                        data-testid={`target-link-${task.campaign_id}`}>
                         <Link2 className="w-4 h-4 shrink-0" />
                         <span className="truncate">{task.target_link}</span>
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     )}
 
-                    {/* Platforms */}
                     <div className="flex items-center gap-2 mb-4">
                       {task.platforms?.map(p => (
                         <div key={p} className={`w-7 h-7 rounded-lg ${getPlatformColor(p)} flex items-center justify-center text-white`}>
@@ -218,7 +294,6 @@ const InfluencerTasks = () => {
                       ))}
                     </div>
 
-                    {/* Payment Info */}
                     <div className="flex items-center justify-between py-3 border-t border-zinc-100">
                       <div className="flex items-center gap-2 text-zinc-700">
                         <Banknote className="w-4 h-4" />
@@ -235,6 +310,25 @@ const InfluencerTasks = () => {
                       <Button disabled className="w-full mt-3 bg-zinc-100 text-zinc-500">
                         <CheckCircle2 className="w-4 h-4 mr-2" /> Already Submitted
                       </Button>
+                    ) : !canApply ? (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button className="w-full mt-3 bg-zinc-200 text-zinc-500 hover:bg-zinc-300 cursor-not-allowed" data-testid={`locked-task-${task.campaign_id}`}>
+                            <AlertTriangle className="w-4 h-4 mr-2" /> Requirements Not Met
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-72 p-3" side="top">
+                          <p className="text-sm font-semibold text-zinc-800 mb-2 flex items-center gap-1"><Info className="w-4 h-4 text-amber-500" /> Missing Requirements</p>
+                          <ul className="space-y-1.5">
+                            {matchDetails.map((d, i) => (
+                              <li key={i} className="text-xs text-zinc-600 flex items-start gap-1.5">
+                                <XCircle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                                {d}
+                              </li>
+                            ))}
+                          </ul>
+                        </PopoverContent>
+                      </Popover>
                     ) : task.payment_model === 'fixed' ? (
                       <Dialog>
                         <DialogTrigger asChild>
@@ -245,9 +339,9 @@ const InfluencerTasks = () => {
                         <DialogContent>
                           <DialogHeader>
                             <DialogTitle>Submit for "{task.title}"</DialogTitle>
+                            <DialogDescription>Upload a screenshot to verify your completed post.</DialogDescription>
                           </DialogHeader>
                           <div className="space-y-4 mt-4">
-                            <p className="text-sm text-zinc-600">Upload a screenshot of your completed post. Admin will manually verify your submission.</p>
                             {task.requirements && (
                               <div className="p-3 bg-[#6C63FF]/5 border border-[#6C63FF]/10 rounded-lg">
                                 <p className="text-xs font-semibold text-[#6C63FF] mb-1">Requirements</p>
@@ -299,6 +393,125 @@ const InfluencerTasks = () => {
             </CardContent>
           </Card>
         )}
+
+        {/* Invitation Detail Modal */}
+        <Dialog open={!!selectedInvite} onOpenChange={(open) => { if (!open) { setSelectedInvite(null); setShowDeclineInput(false); setDeclineReason(''); }}}>
+          <DialogContent className="max-w-md">
+            {selectedInvite && (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <Mail className="w-5 h-5 text-[#6C63FF]" /> Campaign Invitation
+                  </DialogTitle>
+                  <DialogDescription>Review the campaign details and respond.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 mt-2">
+                  {/* Brand Info */}
+                  <div className="flex items-center gap-3 p-3 bg-zinc-50 rounded-xl">
+                    {selectedInvite.campaign?.brand_logo ? (
+                      <img src={getImgUrl(selectedInvite.campaign.brand_logo)} alt="" className="w-12 h-12 rounded-lg object-cover bg-zinc-200" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-[#6C63FF]/10 flex items-center justify-center">
+                        <Target className="w-6 h-6 text-[#6C63FF]" />
+                      </div>
+                    )}
+                    <div>
+                      <p className="font-semibold text-zinc-900">{selectedInvite.campaign?.title}</p>
+                      <p className="text-sm text-zinc-500">by {selectedInvite.campaign?.brand_name}</p>
+                    </div>
+                  </div>
+
+                  {/* Campaign Details */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 bg-green-50 border border-green-100 rounded-xl text-center">
+                      <Banknote className="w-5 h-5 text-green-600 mx-auto mb-1" />
+                      <p className="text-lg font-bold text-green-700">
+                        {selectedInvite.campaign?.payment_model === 'fixed' ? `৳${selectedInvite.campaign?.fixed_pay_amount}` : `${selectedInvite.campaign?.commission_percentage}%`}
+                      </p>
+                      <p className="text-xs text-green-600">{selectedInvite.campaign?.payment_model === 'fixed' ? 'Fixed Pay' : 'Commission'}</p>
+                    </div>
+                    <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-center">
+                      <Banknote className="w-5 h-5 text-blue-600 mx-auto mb-1" />
+                      <p className="text-lg font-bold text-blue-700">৳{selectedInvite.campaign?.total_budget}</p>
+                      <p className="text-xs text-blue-600">Total Budget</p>
+                    </div>
+                  </div>
+
+                  {selectedInvite.campaign?.deadline && (
+                    <div className="flex items-center gap-2 text-sm text-zinc-600 p-2 bg-amber-50 border border-amber-100 rounded-lg">
+                      <CalendarClock className="w-4 h-4 text-amber-600" />
+                      <span>Deadline: {new Date(selectedInvite.campaign.deadline).toLocaleDateString()}</span>
+                    </div>
+                  )}
+
+                  {selectedInvite.campaign?.description && (
+                    <p className="text-sm text-zinc-600">{selectedInvite.campaign.description}</p>
+                  )}
+
+                  {selectedInvite.campaign?.requirements && (
+                    <div className="p-3 bg-[#6C63FF]/5 border border-[#6C63FF]/10 rounded-lg">
+                      <p className="text-xs font-semibold text-[#6C63FF] mb-1">Deliverables</p>
+                      <p className="text-sm text-zinc-700">{selectedInvite.campaign.requirements}</p>
+                    </div>
+                  )}
+
+                  {/* Platforms */}
+                  <div className="flex items-center gap-2">
+                    {selectedInvite.campaign?.platforms?.map(p => (
+                      <div key={p} className={`w-8 h-8 rounded-lg ${getPlatformColor(p)} flex items-center justify-center text-white`}>
+                        {getPlatformIcon(p)}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Decline Reason Input */}
+                  {showDeclineInput && (
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-zinc-700">Reason for declining (optional)</label>
+                      <select
+                        className="w-full p-2.5 border border-zinc-300 rounded-lg text-sm"
+                        value={declineReason}
+                        onChange={(e) => setDeclineReason(e.target.value)}
+                        data-testid="decline-reason-select"
+                      >
+                        <option value="">Select a reason...</option>
+                        <option value="Budget too low">Budget too low</option>
+                        <option value="Not relevant to my audience">Not relevant to my audience</option>
+                        <option value="Schedule conflict">Schedule conflict</option>
+                        <option value="Already working on similar campaign">Already working on similar campaign</option>
+                        <option value="Other">Other</option>
+                      </select>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" className="flex-1" onClick={() => { setShowDeclineInput(false); setDeclineReason(''); }}>
+                          Cancel
+                        </Button>
+                        <Button size="sm" className="flex-1 bg-red-500 hover:bg-red-600 text-white" disabled={inviteResponding}
+                          onClick={() => respondToInvite(selectedInvite.invite_id, 'decline')} data-testid="confirm-decline-btn">
+                          {inviteResponding ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirm Decline'}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  {!showDeclineInput && (
+                    <div className="flex gap-3 pt-2">
+                      <Button variant="outline" className="flex-1 border-red-200 text-red-600 hover:bg-red-50"
+                        onClick={() => setShowDeclineInput(true)} disabled={inviteResponding} data-testid="decline-invite-btn">
+                        <ThumbsDown className="w-4 h-4 mr-2" /> Decline
+                      </Button>
+                      <Button className="flex-1 bg-[#6C63FF] hover:bg-[#5952D4]"
+                        onClick={() => respondToInvite(selectedInvite.invite_id, 'accept')} disabled={inviteResponding} data-testid="accept-invite-btn">
+                        {inviteResponding ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ThumbsUp className="w-4 h-4 mr-2" />}
+                        Accept Deal
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
 
         {/* Enlarged Image Overlay */}
         {enlargedImage && (
