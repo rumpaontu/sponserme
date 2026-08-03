@@ -148,6 +148,12 @@
 - **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit. Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup.
 - **Fixed Verification Status Display**: Null/undefined status now shows "Pending" not "Rejected"
 
+### Bug Fix - checkEligibility Matching Logic (DONE - Mar 2026)
+- **Platform Detection Fallback**: When `verified_platforms` is empty, platforms are now detected from social URL fields (facebook_url→facebook, instagram_url→instagram, etc.)
+- **Case-Insensitive Matching**: All tier, platform, and category comparisons normalized to lowercase
+- **Flexible Platform Matching**: At least ONE platform overlap grants full platform score (not proportional). Only completely missing platforms block application.
+- **Specific Failure Reasons**: `match_details` array lists exact missing requirements (e.g., "Requires 10k+ followers; You have 5k+")
+
 ### Phase 11 - Smart Match Score & Invitation System (DONE - Mar 2026)
 - **Smart Match Score**: All active campaigns visible to verified influencers regardless of tier. Each card shows match_score (0-100%) badge. Score = tier(40pts) + platform(40pts) + category(20pts).
 - **Conditional Apply Button**: Matching campaigns have active "Submit Screenshot" button. Non-matching show "Requirements Not Met" with popover listing missing requirements.
