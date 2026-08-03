@@ -668,10 +668,23 @@ async def get_matching_tasks(request: Request):
         return {"tasks": [], "message": "Complete verification to see tasks"}
     
     tier_order = {"1k+": 1, "5k+": 2, "10k+": 3, "50k+": 4, "100k+": 5}
-    user_tier = profile.get("follower_tier", "")
+    user_tier = (profile.get("follower_tier") or "").strip().lower()
     user_tier_val = tier_order.get(user_tier, 0)
-    user_platforms = set(profile.get("verified_platforms", []))
-    user_categories = set(c.lower() for c in (profile.get("categories") or []))
+    
+    # Detect platforms from BOTH verified_platforms AND social URLs
+    user_platforms = set(p.lower().strip() for p in (profile.get("verified_platforms") or []) if p)
+    url_map = {
+        "facebook_url": "facebook",
+        "instagram_url": "instagram",
+        "youtube_url": "youtube",
+        "tiktok_url": "tiktok"
+    }
+    for field, platform in url_map.items():
+        url_val = (profile.get(field) or "").strip()
+        if url_val and len(url_val) > 5:
+            user_platforms.add(platform)
+    
+    user_categories = set(c.lower().strip() for c in (profile.get("categories") or []) if c)
     
     campaigns = await db.campaigns.find({"status": "active"}, {"_id": 0}).to_list(200)
     results = []
@@ -680,43 +693,45 @@ async def get_matching_tasks(request: Request):
         if c.get("slots_filled", 0) >= c.get("slots_available", 0):
             continue
         
-        # Calculate match score
         score = 0
         max_score = 0
         missing = []
         
         # Tier check (40 points)
         max_score += 40
-        campaign_tier = c.get("min_follower_tier", "1k+")
+        campaign_tier = (c.get("min_follower_tier") or "1k+").strip().lower()
         campaign_tier_val = tier_order.get(campaign_tier, 0)
         if user_tier_val >= campaign_tier_val:
             score += 40
         else:
-            missing.append(f"Requires {campaign_tier} followers; You have {user_tier or 'none'}")
+            missing.append(f"Requires {c.get('min_follower_tier', '1k+')} followers; You have {profile.get('follower_tier') or 'none'}")
         
-        # Platform check (40 points)
+        # Platform check (40 points) — at least ONE overlap is enough
         max_score += 40
-        campaign_platforms = set(c.get("platforms", []))
+        campaign_platforms = set(p.lower().strip() for p in (c.get("platforms") or []) if p)
         platform_overlap = user_platforms & campaign_platforms
-        if campaign_platforms and platform_overlap:
-            score += int(40 * len(platform_overlap) / len(campaign_platforms))
+        if not campaign_platforms:
+            score += 40  # No platform restriction
+        elif platform_overlap:
+            score += 40  # Has at least one matching platform
             if platform_overlap != campaign_platforms:
                 diff = campaign_platforms - user_platforms
-                missing.append(f"Missing platforms: {', '.join(diff)}")
-        elif campaign_platforms:
-            missing.append(f"Requires platforms: {', '.join(campaign_platforms)}")
+                missing.append(f"Also needs: {', '.join(diff)} (optional)")
+        else:
+            missing.append(f"Requires platforms: {', '.join(campaign_platforms)}; You have: {', '.join(user_platforms) if user_platforms else 'none'}")
         
         # Category check (20 points)
         max_score += 20
-        campaign_cats = set(cat.lower() for cat in (c.get("categories") or []))
-        if campaign_cats and user_categories:
+        campaign_cats = set(cat.lower().strip() for cat in (c.get("categories") or []) if cat)
+        if not campaign_cats:
+            score += 20  # No category restriction
+        elif user_categories:
             cat_overlap = user_categories & campaign_cats
             if cat_overlap:
                 score += int(20 * len(cat_overlap) / len(campaign_cats))
-        elif not campaign_cats:
-            score += 20  # No category restriction = full score
         
         match_pct = int((score / max_score) * 100) if max_score > 0 else 0
+        # can_apply: tier must match, platform needs at least one overlap (or no restriction)
         can_apply = user_tier_val >= campaign_tier_val and bool(platform_overlap if campaign_platforms else True)
         
         c["match_score"] = match_pct
@@ -724,7 +739,6 @@ async def get_matching_tasks(request: Request):
         c["can_apply"] = can_apply
         results.append(c)
     
-    # Sort by match score descending
     results.sort(key=lambda x: x["match_score"], reverse=True)
     return {"tasks": results}
 
