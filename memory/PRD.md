@@ -148,6 +148,14 @@
 - **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit. Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup.
 - **Fixed Verification Status Display**: Null/undefined status now shows "Pending" not "Rejected"
 
+### Phase 11 - Smart Match Score & Invitation System (DONE - Mar 2026)
+- **Smart Match Score**: All active campaigns visible to verified influencers regardless of tier. Each card shows match_score (0-100%) badge. Score = tier(40pts) + platform(40pts) + category(20pts).
+- **Conditional Apply Button**: Matching campaigns have active "Submit Screenshot" button. Non-matching show "Requirements Not Met" with popover listing missing requirements.
+- **Invitation System**: `GET /api/influencer/invitations` returns invitations with full campaign details. `POST /api/influencer/invitations/{id}/respond` accepts/declines with reason. Modal shows brand logo, budget, deadline, deliverables, Accept/Decline buttons.
+- **Decline Reason Sync**: Decline reason sent to backend and included in brand notification.
+- **Notification Navigation**: Clicking invitation notification navigates to /influencer/tasks.
+- **Toast Import Sweep**: Fixed missing toast imports in brand/Wallet.js, influencer/Tasks.js, admin/PaymentSettings.js, brand/CreateCampaign.js.
+
 ### Phase 10 - Support System (DONE - Mar 2026)
 - **Admin Support Center** (`/admin/support`) — dual-tab interface (Inbox + Settings)
   - Settings: WhatsApp number config + Live Chat toggle (enable/disable widget)
