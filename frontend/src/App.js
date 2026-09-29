@@ -27,6 +27,7 @@ import AdminNotificationComposer from "@/pages/admin/NotificationComposer";
 import AdminTaskReview from "@/pages/admin/TaskReview";
 import AdminPaymentSettings from "@/pages/admin/PaymentSettings";
 import AdminSupportCenter from "@/pages/admin/SupportCenter";
+import AdminCampaigns from "@/pages/admin/Campaigns";
 import SupportWidget from "@/components/SupportWidget";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
@@ -352,6 +353,11 @@ function AppRouter() {
       <Route path="/admin/support" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminSupportCenter />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/campaigns" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminCampaigns />
         </ProtectedRoute>
       } />
       

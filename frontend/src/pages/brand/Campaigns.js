@@ -18,7 +18,10 @@ import {
   Facebook,
   Instagram,
   Youtube,
-  BarChart3
+  BarChart3,
+  Star,
+  Flame,
+  Loader2
 } from 'lucide-react';
 
 const TikTokIcon = () => (
@@ -54,10 +57,25 @@ const BrandCampaigns = () => {
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [approving, setApproving] = useState(null);
+  const [boosting, setBoosting] = useState(null);
+  const [featuredFee, setFeaturedFee] = useState(null);
 
   useEffect(() => {
     fetchCampaigns();
+    fetchFeaturedFee();
   }, []);
+
+  const fetchFeaturedFee = async () => {
+    try {
+      const res = await fetch(`${API}/brand/featured-fee`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setFeaturedFee(data.featured_campaign_fee);
+      }
+    } catch (err) { console.error(err); }
+  };
 
   const fetchCampaigns = async () => {
     try {
@@ -100,6 +118,26 @@ const BrandCampaigns = () => {
     } finally {
       setApproving(null);
     }
+  };
+
+  const handleBoostCampaign = async (campaignId) => {
+    if (!window.confirm(`Boost this campaign for 7 days? Fee: ৳${featuredFee?.toFixed(0) || 500}`)) return;
+    setBoosting(campaignId);
+    try {
+      const res = await fetch(`${API}/brand/campaigns/${campaignId}/feature`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ days: 7 })
+      });
+      if (res.ok) {
+        toast.success('Campaign boosted! It will appear at the top of the feed.');
+        fetchCampaigns();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Failed to boost campaign');
+      }
+    } catch (err) { toast.error('Network error'); }
+    finally { setBoosting(null); }
   };
 
   if (loading) {
@@ -148,10 +186,17 @@ const BrandCampaigns = () => {
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {campaigns.map((campaign) => (
-              <Card key={campaign.campaign_id} className="border-zinc-200 card-hover">
+              <Card key={campaign.campaign_id} className={`border-zinc-200 card-hover ${campaign.is_featured ? 'ring-2 ring-amber-400' : ''}`}>
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
-                    <CardTitle className="text-lg">{campaign.title}</CardTitle>
+                    <div className="flex items-center gap-2">
+                      <CardTitle className="text-lg">{campaign.title}</CardTitle>
+                      {campaign.is_featured && (
+                        <Badge className="bg-amber-100 text-amber-800 text-xs" data-testid={`featured-badge-${campaign.campaign_id}`}>
+                          <Flame className="w-3 h-3 mr-0.5" /> Boosted
+                        </Badge>
+                      )}
+                    </div>
                     <Badge className={
                       campaign.status === 'active' ? 'bg-green-100 text-green-800' :
                       campaign.status === 'completed' ? 'bg-blue-100 text-blue-800' :
@@ -214,6 +259,22 @@ const BrandCampaigns = () => {
                         Analytics
                       </Button>
                     </Link>
+
+                    {campaign.status === 'active' && !campaign.is_featured && (
+                      <Button
+                        size="sm"
+                        className="bg-amber-500 hover:bg-amber-600 text-white"
+                        onClick={() => handleBoostCampaign(campaign.campaign_id)}
+                        disabled={boosting === campaign.campaign_id}
+                        data-testid={`boost-btn-${campaign.campaign_id}`}
+                      >
+                        {boosting === campaign.campaign_id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <><Star className="w-4 h-4 mr-1" /> Boost</>
+                        )}
+                      </Button>
+                    )}
 
                   {/* View Submissions */}
                   <Dialog onOpenChange={(open) => {

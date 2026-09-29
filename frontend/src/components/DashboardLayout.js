@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { 
+import {
   Sparkles, 
   LayoutDashboard, 
   User, 
@@ -33,7 +33,8 @@ import {
   Send,
   UserCog,
   ClipboardCheck,
-  Headphones
+  Headphones,
+  Star
 } from 'lucide-react';
 import { playNotificationSound } from '@/utils/notificationSound';
 
@@ -95,6 +96,7 @@ const DashboardLayout = ({ children }) => {
           { path: '/admin/verification', label: 'Influencer Approval', icon: ShieldCheck },
           { path: '/admin/brand-approval', label: 'Brand Approval', icon: Building2 },
           { path: '/admin/task-review', label: 'Task Review', icon: ClipboardCheck },
+          { path: '/admin/campaigns', label: 'Campaigns', icon: Star },
           { path: '/admin/users', label: 'User Management', icon: UserCog },
           { path: '/admin/composer', label: 'Broadcast', icon: Send },
           { path: '/admin/finance', label: 'Finance', icon: Banknote },

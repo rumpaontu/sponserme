@@ -27,7 +27,8 @@ import {
   X,
   FileText,
   ArrowUpRight,
-  ArrowDownRight
+  ArrowDownRight,
+  Star
 } from 'lucide-react';
 
 const AdminFinance = () => {
@@ -37,6 +38,7 @@ const AdminFinance = () => {
   const [brandFee, setBrandFee] = useState(10);
   const [brandReferral, setBrandReferral] = useState(2);
   const [influencerReferral, setInfluencerReferral] = useState(1);
+  const [featuredFee, setFeaturedFee] = useState(500);
   const [paymentInfo, setPaymentInfo] = useState({
     bkash_number: '',
     nagad_number: '',
@@ -70,6 +72,7 @@ const AdminFinance = () => {
         setBrandFee(data.brand_fee_percentage || 10);
         setBrandReferral(data.brand_referral_percentage ?? 2);
         setInfluencerReferral(data.influencer_referral_percentage ?? 1);
+        setFeaturedFee(data.featured_campaign_fee ?? 500);
         setPaymentInfo({
           bkash_number: data.bkash_number || '',
           nagad_number: data.nagad_number || '',
@@ -98,7 +101,8 @@ const AdminFinance = () => {
           influencer_fee_percentage: influencerFee,
           brand_fee_percentage: brandFee,
           brand_referral_percentage: brandReferral,
-          influencer_referral_percentage: influencerReferral
+          influencer_referral_percentage: influencerReferral,
+          featured_campaign_fee: featuredFee
         })
       });
 
@@ -179,7 +183,7 @@ const AdminFinance = () => {
   }
 
   const pendingDeposits = deposits.filter(d => d.status === 'pending');
-  const hasChanges = influencerFee !== finance?.influencer_fee_percentage || brandFee !== finance?.brand_fee_percentage || brandReferral !== finance?.brand_referral_percentage || influencerReferral !== finance?.influencer_referral_percentage;
+  const hasChanges = influencerFee !== finance?.influencer_fee_percentage || brandFee !== finance?.brand_fee_percentage || brandReferral !== finance?.brand_referral_percentage || influencerReferral !== finance?.influencer_referral_percentage || featuredFee !== finance?.featured_campaign_fee;
 
   return (
     <DashboardLayout>
@@ -392,6 +396,32 @@ const AdminFinance = () => {
               </Card>
             </div>
 
+            {/* Featured Campaign Fee */}
+            <Card className="border-zinc-200 border-l-4 border-l-amber-500">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-amber-500" />
+                  Featured Campaign Fee
+                </CardTitle>
+                <p className="text-sm text-zinc-500">Flat fee brands pay to boost/feature a campaign in the feed</p>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-3">
+                  <span className="text-lg text-zinc-500">৳</span>
+                  <Input
+                    type="number"
+                    value={featuredFee}
+                    onChange={(e) => setFeaturedFee(Number(e.target.value))}
+                    className="max-w-[180px] text-lg font-bold"
+                    min={0}
+                    step={50}
+                    data-testid="featured-fee-input"
+                  />
+                  <span className="text-sm text-zinc-400">per 7-day boost</span>
+                </div>
+              </CardContent>
+            </Card>
+
             <Button 
               onClick={handleSaveFees}
               disabled={saving || !hasChanges}
@@ -516,29 +546,35 @@ const AdminFinance = () => {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {transactions.map((txn) => (
-                      <div key={txn.transaction_id} className={`p-4 rounded-xl border ${
-                        txn.type === 'campaign_creation_fee' 
-                          ? 'bg-[#6C63FF]/5 border-[#6C63FF]/20' 
-                          : 'bg-[#00D2FF]/5 border-[#00D2FF]/20'
-                      }`} data-testid={`txn-${txn.transaction_id}`}>
+                    {transactions.map((txn) => {
+                      const txnColor = txn.type === 'campaign_creation_fee' 
+                        ? '#6C63FF' 
+                        : txn.type === 'featured_campaign_fee' 
+                          ? '#F59E0B'
+                          : '#00D2FF';
+                      const txnLabel = txn.type === 'campaign_creation_fee' 
+                        ? 'Brand Campaign Fee' 
+                        : txn.type === 'featured_campaign_fee'
+                          ? 'Featured Campaign Fee'
+                          : 'Influencer Task Fee';
+                      return (
+                      <div key={txn.transaction_id} className={`p-4 rounded-xl border`} style={{
+                        backgroundColor: `${txnColor}08`,
+                        borderColor: `${txnColor}30`
+                      }} data-testid={`txn-${txn.transaction_id}`}>
                         <div className="flex items-start justify-between">
                           <div className="flex items-start gap-3">
-                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                              txn.type === 'campaign_creation_fee'
-                                ? 'bg-[#6C63FF]/10'
-                                : 'bg-[#00D2FF]/10'
-                            }`}>
+                            <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{backgroundColor: `${txnColor}15`}}>
                               {txn.type === 'campaign_creation_fee' ? (
-                                <Building2 className="w-5 h-5 text-[#6C63FF]" />
+                                <Building2 className="w-5 h-5" style={{color: txnColor}} />
+                              ) : txn.type === 'featured_campaign_fee' ? (
+                                <Star className="w-5 h-5" style={{color: txnColor}} />
                               ) : (
-                                <Users className="w-5 h-5 text-[#00D2FF]" />
+                                <Users className="w-5 h-5" style={{color: txnColor}} />
                               )}
                             </div>
                             <div>
-                              <p className="font-semibold text-zinc-900 text-sm">
-                                {txn.type === 'campaign_creation_fee' ? 'Brand Campaign Fee' : 'Influencer Task Fee'}
-                              </p>
+                              <p className="font-semibold text-zinc-900 text-sm">{txnLabel}</p>
                               <p className="text-xs text-zinc-500 mt-0.5">
                                 Campaign: {txn.campaign_title || 'N/A'}
                               </p>
@@ -557,6 +593,11 @@ const AdminFinance = () => {
                                   <span>Total charged: ৳{txn.total_charged?.toFixed(2)}</span>
                                 </div>
                               )}
+                              {txn.type === 'featured_campaign_fee' && (
+                                <div className="flex gap-3 mt-1 text-xs text-zinc-400">
+                                  <span>Boost: {txn.featured_days} days</span>
+                                </div>
+                              )}
                               <p className="text-xs text-zinc-400 mt-1">
                                 {new Date(txn.created_at).toLocaleString()}
                               </p>
@@ -570,7 +611,8 @@ const AdminFinance = () => {
                           </div>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>

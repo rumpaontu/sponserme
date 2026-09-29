@@ -789,7 +789,8 @@ async def get_matching_tasks(request: Request):
         c["can_apply"] = can_apply
         results.append(c)
     
-    results.sort(key=lambda x: x["match_score"], reverse=True)
+    # Sort: featured first, then by match_score descending
+    results.sort(key=lambda x: (x.get("is_featured", False), x["match_score"]), reverse=True)
     return {"tasks": results}
 
 @api_router.get("/influencer/submissions")
@@ -1374,6 +1375,98 @@ async def get_brand_campaigns(request: Request):
     campaigns = await db.campaigns.find({"brand_id": user["user_id"]}, {"_id": 0}).to_list(100)
     return campaigns
 
+@api_router.get("/brand/featured-fee")
+async def get_featured_fee(request: Request):
+    """Get the current featured campaign fee for brands"""
+    await require_role(request, ["brand"])
+    settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+    fee = settings.get("featured_campaign_fee", 500) if settings else 500
+    return {"featured_campaign_fee": fee}
+
+@api_router.post("/brand/campaigns/{campaign_id}/feature")
+async def brand_request_feature(campaign_id: str, request: Request):
+    """Brand pays to feature/boost a campaign"""
+    user = await require_role(request, ["brand"])
+    
+    campaign = await db.campaigns.find_one({"campaign_id": campaign_id, "brand_id": user["user_id"]}, {"_id": 0})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    if campaign.get("status") != "active":
+        raise HTTPException(status_code=400, detail="Only active campaigns can be featured")
+    if campaign.get("is_featured"):
+        raise HTTPException(status_code=400, detail="Campaign is already featured")
+    
+    # Get featured fee from settings
+    settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
+    featured_fee = settings.get("featured_campaign_fee", 500) if settings else 500
+    
+    # Check brand wallet
+    brand_wallet = await db.brand_wallets.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    balance = brand_wallet.get("balance", 0) if brand_wallet else 0
+    if balance < featured_fee:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Insufficient balance. Featured fee: ৳{featured_fee:.2f}. Your balance: ৳{balance:.2f}"
+        )
+    
+    body = await request.json()
+    days = body.get("days", 7)
+    featured_until = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Deduct fee from brand wallet
+    await db.brand_wallets.update_one(
+        {"user_id": user["user_id"]},
+        {"$inc": {"balance": -featured_fee, "total_spent": featured_fee}}
+    )
+    
+    # Credit admin wallet
+    await db.admin_wallet.update_one(
+        {"wallet_id": "admin_wallet"},
+        {"$inc": {"balance": featured_fee, "total_from_brands": featured_fee}},
+        upsert=True
+    )
+    
+    # Mark campaign as featured
+    await db.campaigns.update_one(
+        {"campaign_id": campaign_id},
+        {"$set": {
+            "is_featured": True,
+            "featured_until": featured_until,
+            "featured_fee_paid": featured_fee,
+            "featured_requested_at": now,
+            "featured_approved": True
+        }}
+    )
+    
+    # Record transaction
+    await db.transactions.insert_one({
+        "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+        "type": "featured_campaign_fee",
+        "campaign_id": campaign_id,
+        "campaign_title": campaign.get("title", ""),
+        "brand_id": user["user_id"],
+        "admin_fee": featured_fee,
+        "featured_days": days,
+        "created_at": now
+    })
+    
+    # Notify admin
+    admin = await db.users.find_one({"role": "admin"}, {"_id": 0})
+    if admin:
+        await create_notification(
+            admin["user_id"],
+            "Campaign Boosted!",
+            f"Brand '{campaign.get('brand_name', '')}' boosted campaign '{campaign['title']}' for {days} days (৳{featured_fee:.2f}).",
+            "general"
+        )
+    
+    return {
+        "message": "Campaign featured!",
+        "featured_until": featured_until,
+        "fee_paid": featured_fee
+    }
+
 @api_router.get("/brand/campaigns/{campaign_id}/submissions")
 async def get_campaign_submissions(campaign_id: str, request: Request):
     user = await require_role(request, ["brand"])
@@ -1864,7 +1957,8 @@ async def get_finance_dashboard(request: Request):
         "nagad_number": settings.get("nagad_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
         "rocket_number": settings.get("rocket_number", "01XXXXXXXXX") if settings else "01XXXXXXXXX",
         "brand_referral_percentage": settings.get("brand_referral_percentage", 2.0) if settings else 2.0,
-        "influencer_referral_percentage": settings.get("influencer_referral_percentage", 1.0) if settings else 1.0
+        "influencer_referral_percentage": settings.get("influencer_referral_percentage", 1.0) if settings else 1.0,
+        "featured_campaign_fee": settings.get("featured_campaign_fee", 500) if settings else 500
     }
 
 @api_router.get("/admin/transactions")
@@ -1882,6 +1976,7 @@ async def update_platform_fees(request: Request):
     brand_fee = body.get("brand_fee_percentage", 10)
     brand_referral = body.get("brand_referral_percentage")
     influencer_referral = body.get("influencer_referral_percentage")
+    featured_fee = body.get("featured_campaign_fee")
     
     update_data = {
         "influencer_fee_percentage": influencer_fee,
@@ -1892,6 +1987,8 @@ async def update_platform_fees(request: Request):
         update_data["brand_referral_percentage"] = brand_referral
     if influencer_referral is not None:
         update_data["influencer_referral_percentage"] = influencer_referral
+    if featured_fee is not None:
+        update_data["featured_campaign_fee"] = featured_fee
     
     await db.platform_settings.update_one(
         {"settings_id": "global_settings"},
@@ -1903,7 +2000,8 @@ async def update_platform_fees(request: Request):
         "influencer_fee_percentage": influencer_fee,
         "brand_fee_percentage": brand_fee,
         "brand_referral_percentage": brand_referral,
-        "influencer_referral_percentage": influencer_referral
+        "influencer_referral_percentage": influencer_referral,
+        "featured_campaign_fee": featured_fee
     }
 
 @api_router.put("/admin/settings/payment-info")
@@ -2079,8 +2177,42 @@ async def get_admin_stats(request: Request):
 @api_router.get("/admin/campaigns")
 async def get_all_campaigns(request: Request):
     user = await require_role(request, ["admin"])
-    campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(100)
+    campaigns = await db.campaigns.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
     return campaigns
+
+@api_router.post("/admin/campaigns/{campaign_id}/feature")
+async def admin_toggle_featured(campaign_id: str, request: Request):
+    """Admin toggles featured status of a campaign"""
+    await require_role(request, ["admin"])
+    body = await request.json()
+    action = body.get("action")  # "activate" or "remove"
+    
+    campaign = await db.campaigns.find_one({"campaign_id": campaign_id}, {"_id": 0})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    if action == "activate":
+        days = body.get("days", 7)
+        featured_until = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+        await db.campaigns.update_one(
+            {"campaign_id": campaign_id},
+            {"$set": {"is_featured": True, "featured_until": featured_until, "featured_approved": True}}
+        )
+        await create_notification(
+            campaign["brand_id"],
+            "Campaign Featured!",
+            f"Your campaign '{campaign['title']}' is now featured for {days} days!",
+            "general"
+        )
+        return {"message": "Campaign featured", "featured_until": featured_until}
+    elif action == "remove":
+        await db.campaigns.update_one(
+            {"campaign_id": campaign_id},
+            {"$set": {"is_featured": False, "featured_until": None, "featured_approved": False}}
+        )
+        return {"message": "Featured status removed"}
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action. Use 'activate' or 'remove'")
 
 # ======================== ADMIN USER MANAGEMENT ========================
 
@@ -3092,6 +3224,13 @@ async def startup_event():
                 "brand_fee_percentage": old_fee * 0.4,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
+        )
+    
+    # Backfill featured_campaign_fee if missing
+    if settings and "featured_campaign_fee" not in settings:
+        await db.platform_settings.update_one(
+            {"settings_id": "global_settings"},
+            {"$set": {"featured_campaign_fee": 500}}
         )
     
     # Backfill brand_status for existing brands

@@ -30,91 +30,46 @@
 - **Storage**: Emergent Object Storage
 
 ### Key DB Collections
-- `users`: user_id, email, role, auth_provider, referral_code, referred_by
-- `influencer_profiles`: user_id, display_name, platforms, followers, verified_tier
-- `brand_profiles`: user_id, company_name, description
-- `campaigns`: campaign_id, brand_id, platform, budget, locked_budget, admin_fee_paid
-- `submissions`: submission_id, campaign_id, influencer_id, proof_url, gross_amount, admin_fee, fee_percentage, amount_earned
-- `wallets`: user_id, balance, pending_clearance, referral_earnings, total_earned
-- `brand_wallets`: user_id, balance, total_deposited, total_spent, locked_in_campaigns
-- `admin_wallet`: wallet_id, balance, total_from_brands, total_from_influencers
-- `transactions`: transaction_id, type, campaign_id, brand_id, influencer_id, gross_amount, admin_fee, fee details (AUDIT TRAIL)
-- `referral_bonuses`: bonus_id, referrer_id, referred_id, bonus_type, bonus_amount
-- `platform_settings`: influencer_fee_percentage, brand_fee_percentage, referral percentages
+- `users`, `influencer_profiles`, `brand_profiles`
+- `campaigns`: includes `is_featured`, `featured_until`, `featured_approved`, `featured_fee_paid`, `admin_fee_paid`
+- `submissions`: includes `gross_amount`, `admin_fee`, `fee_percentage`, `amount_earned`
+- `wallets`, `brand_wallets`, `admin_wallet`
+- `transactions`: audit trail (types: `campaign_creation_fee`, `submission_approval`, `featured_campaign_fee`)
+- `platform_settings`: `influencer_fee_percentage`, `brand_fee_percentage`, `featured_campaign_fee`, referral percentages
+- `referral_bonuses`, `deposits`, `withdrawals`, `notifications`
 
 ---
 
 ## Completed Features
 
-### Phase 1 - Core MVP (DONE)
-- Multi-Platform Onboarding & Auth system (JWT + Google OAuth)
-- Brand Campaign Creator & Influencer Task Feed
-- Super Admin Panel (Verification, Finance, Payouts)
-- Profile Pictures & Brand Identity upload
-- Dual Commission System (Influencer deductions & Brand service fees)
-- Brand Wallet & Deposit Workflow (manual admin approval)
+### Phase 1-9 (DONE - Mar 2026)
+- Core MVP: Auth (JWT + Google OAuth), Campaign Creator, Task Feed, Admin Panel
+- Public Profiles & Referrals, Social Feed, System Improvements
+- Marketplace & Analytics, Admin Verification, Push Notifications
+- Campaign Upgrade, Premium Deposit, Currency Fix, Payment Settings
 
-### Phase 2 - Public Profiles & Referrals (DONE - Feb 2026)
-- Public Brand/Influencer Profile pages
-- Referral code system (auto-generated on registration)
-- Referral bonus processing (configurable % for brands and influencers)
-- Admin-configurable referral commission rates
-
-### Phase 3 - Social Feed (DONE - Feb 2026)
-- Social feed with post creation, likes, comments
-- Niche tag filtering (18 predefined tags)
-- Role-based filter tabs
-
-### Phase 4 - System Improvements (DONE - Feb 2026)
-- Screenshot file upload system
-- Link tracking for commission campaigns
-- Notification system with unread badges
-- Password reset via security question
-
-### Phase 5 - Marketplace & Analytics (DONE - Mar 2026)
-- Brand Influencer Directory
-- Campaign Invitations & Analytics Dashboard
-- Public Portfolio URLs
-- AI Vision Enhanced
-
-### Phase 6 - Admin Verification Enhancement (DONE - Mar 2026)
-- Enhanced Verification Queue with social media links
-
-### Phase 7 - Admin Dashboard & Push Notifications (DONE - Mar 2026)
-- Redesigned Admin Dashboard, Brand Approval, User Management
-- Web Push Notifications, Sound Alerts
-- Notification Composer (broadcast)
-
-### Phase 8 - Campaign Upgrade & Premium Deposit (DONE - Mar 2026)
-- Multi-Format Campaign Creation (target_link, campaign_image)
-- Manual Admin Task Review (replaced AI auto-verification)
-- Premium Deposit UI (3-step modal)
-
-### Phase 9 - Currency Fix & Admin Payment Settings (DONE - Mar 2026)
-- Universal ৳ (BDT) currency
-- Admin Payment Settings CRUD
-
-### Phase 10 - Support System (DONE - Mar 2026)
-- Admin Support Center (Inbox + Settings)
-- User Support Widget (Live Chat + WhatsApp)
-
-### Phase 11 - Smart Match Score & Invitation System (DONE - Mar 2026)
-- Smart Match Score (0-100%) on task cards
-- Invitation modal (accept/decline)
+### Phase 10-11 (DONE - Mar 2026)
+- Support System (Admin Live Chat + WhatsApp Widget)
+- Smart Match Score & Invitation System
 
 ### Database Reset & Object Storage Migration (DONE - Mar 2026)
-- Database wiped for fresh launch
-- Emergent Object Storage integration
 
 ### Two-Way Commission System Fix (DONE - Sep 2026)
-- **Bug Fix**: `approve_submission` now correctly increments `brand_wallets.total_spent` (was missing)
-- **Bug Fix**: `process_task_review` referral bonus now uses net_amount instead of gross pay_amount
-- **Enhancement**: Both approval endpoints now store full fee breakdown in submission records (gross_amount, admin_fee, fee_percentage)
-- **Enhancement**: Transaction audit trail - all fee collections recorded in `transactions` collection with full breakdown
-- **Enhancement**: New `GET /api/admin/transactions` endpoint for transaction history
-- **Enhancement**: Finance Dashboard now shows `total_fees_collected` computed field and `total_gross_paid`
-- **Enhancement**: New "Transaction Log" tab in Admin Finance page showing all recorded transactions with type, amounts, and fee details
-- **Testing**: 26/26 tests passed (100% backend + frontend)
+- Fixed `approve_submission` total_spent tracking & referral bonus consistency
+- Transaction audit trail in `transactions` collection
+- Finance Dashboard shows `total_fees_collected`, Transaction Log tab
+- All 26 tests passed (iteration 17)
+
+### Featured/Boosted Campaign System (DONE - Sep 2026)
+- **Admin Campaign Management Page** (`/admin/campaigns`): Search, filter (All/Featured/Active/Completed), Feature/Remove toggle buttons
+- **Brand Boost Action**: `POST /api/brand/campaigns/{id}/feature` — pays flat fee (default ৳500) from wallet, credits admin, marks campaign as featured for 7 days
+- **Feed Sorting**: Influencer task feed sorts featured campaigns to the very top (before high match-score non-featured)
+- **Featured Campaign Banner**: Orange gradient banner with sparkle icon on influencer task cards
+- **Admin Controls**: `POST /api/admin/campaigns/{id}/feature` — manually activate/remove featured status
+- **Configurable Fee**: `featured_campaign_fee` in Admin Finance → Fee Settings (default ৳500 per 7-day boost)
+- **Transaction Logging**: `featured_campaign_fee` type in Transaction Log with campaign details & boost days
+- **Brand UI**: "Boost" button (amber star) on active non-featured campaigns, "Boosted" badge on featured ones
+- All 12+ tests passed (iteration 18)
 
 ---
 
@@ -132,21 +87,16 @@
 - Trending posts section in Social Feed
 
 ### P4 - Refactoring (NOT STARTED)
-- Refactor `server.py` (>3200 lines) into modular FastAPI routers
+- Refactor `server.py` (>3400 lines) into modular FastAPI routers
 
 ---
 
 ## Key API Endpoints
-- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
-- `GET /api/influencer/profile`, `PUT /api/influencer/profile`
-- `GET /api/influencer/tasks`, `POST /api/influencer/submit`
-- `POST /api/brand/campaigns`, `GET /api/brand/campaigns`
-- `POST /api/brand/submissions/{id}/approve` (brand approves — triggers influencer fee)
-- `POST /api/brand/deposit`, `GET /api/brand/wallet`
-- `GET /api/admin/finance` (includes total_fees_collected)
-- `GET /api/admin/transactions` (transaction audit trail)
-- `PUT /api/admin/settings/fees` (update fee percentages)
-- `POST /api/admin/task-review/{id}/process` (admin approves/rejects — triggers influencer fee)
-- `POST /api/admin/deposits/{id}/process` (approve/reject deposit)
-- `GET /api/profile/brand/{user_id}`, `GET /api/profile/influencer/{user_id}`
-- `GET /api/support/config`, `GET /api/chat/conversations`
+- Auth: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
+- Influencer: `GET /api/influencer/tasks` (featured-first sort), `POST /api/influencer/submit`
+- Brand: `POST /api/brand/campaigns`, `POST /api/brand/campaigns/{id}/feature`, `GET /api/brand/featured-fee`
+- Brand Approval: `POST /api/brand/submissions/{id}/approve`
+- Admin Finance: `GET /api/admin/finance`, `PUT /api/admin/settings/fees`, `GET /api/admin/transactions`
+- Admin Campaigns: `GET /api/admin/campaigns`, `POST /api/admin/campaigns/{id}/feature`
+- Admin Tasks: `POST /api/admin/task-review/{id}/process`
+- Deposits/Withdrawals: `POST /api/admin/deposits/{id}/process`, `POST /api/admin/withdrawals/{id}/process`

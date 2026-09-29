@@ -250,7 +250,12 @@ const InfluencerTasks = () => {
               const matchDetails = task.match_details || [];
 
               return (
-                <Card key={task.campaign_id} className={`border-zinc-200 card-hover overflow-hidden ${!canApply ? 'opacity-80' : ''}`}>
+                <Card key={task.campaign_id} className={`border-zinc-200 card-hover overflow-hidden ${!canApply ? 'opacity-80' : ''} ${task.is_featured ? 'ring-2 ring-amber-400' : ''}`}>
+                  {task.is_featured && (
+                    <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold px-3 py-1.5 flex items-center gap-1.5" data-testid={`featured-banner-${task.campaign_id}`}>
+                      <Sparkles className="w-3.5 h-3.5" /> Featured Campaign
+                    </div>
+                  )}
                   {campaignImg && (
                     <div className="relative h-36 bg-zinc-100 overflow-hidden">
                       <img src={campaignImg} alt={task.title} className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform" onClick={() => setEnlargedImage(campaignImg)} />
