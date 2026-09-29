@@ -39,7 +39,57 @@ VAPID_CLAIMS_EMAIL = os.environ.get('VAPID_CLAIMS_EMAIL', 'admin@sponsorme.com')
 # Create the main app
 app = FastAPI(title="SponsorMe API")
 
-# Serve uploaded files (under /api/uploads for ingress compatibility)
+# ======================== OBJECT STORAGE ========================
+import requests as sync_requests
+
+STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+APP_NAME = "sponsorme"
+_storage_key = None
+
+def init_storage(force: bool = False):
+    global _storage_key
+    if _storage_key and not force:
+        return _storage_key
+    resp = sync_requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+    resp.raise_for_status()
+    _storage_key = resp.json()["storage_key"]
+    return _storage_key
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    key = init_storage()
+    resp = sync_requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data, timeout=120
+    )
+    if resp.status_code == 404:
+        key = init_storage(force=True)
+        resp = sync_requests.put(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key, "Content-Type": content_type},
+            data=data, timeout=120
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+def get_object(path: str):
+    key = init_storage()
+    resp = sync_requests.get(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key}, timeout=60
+    )
+    if resp.status_code == 404:
+        key = init_storage(force=True)
+        resp = sync_requests.get(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key}, timeout=60
+        )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+# Serve uploaded files (under /api/uploads for ingress compatibility — legacy fallback)
 UPLOAD_DIR = ROOT_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 app.mount("/api/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
@@ -648,10 +698,10 @@ async def update_influencer_profile(data: InfluencerProfileUpdate, request: Requ
             ext = "png" if "png" in header else "jpg"
             raw = b64mod.b64decode(b64_data)
             fname = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
-            fpath = os.path.join(UPLOAD_DIR, fname)
-            with open(fpath, "wb") as f:
-                f.write(raw)
-            update_data["profile_picture"] = f"/api/uploads/{fname}"
+            ct = "image/png" if ext == "png" else "image/jpeg"
+            storage_path = f"{APP_NAME}/uploads/{fname}"
+            result = put_object(storage_path, raw, ct)
+            update_data["profile_picture"] = f"/api/files/{result['path']}"
         except Exception:
             del update_data["profile_picture"]
     if update_data:
@@ -1209,10 +1259,10 @@ async def update_brand_profile(data: BrandProfileUpdate, request: Request):
                 ext = "png" if "png" in header else "jpg"
                 raw = b64mod.b64decode(b64_data)
                 fname = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
-                fpath = os.path.join(UPLOAD_DIR, fname)
-                with open(fpath, "wb") as f:
-                    f.write(raw)
-                update_data[field] = f"/api/uploads/{fname}"
+                ct = "image/png" if ext == "png" else "image/jpeg"
+                storage_path = f"{APP_NAME}/uploads/{fname}"
+                result = put_object(storage_path, raw, ct)
+                update_data[field] = f"/api/files/{result['path']}"
             except Exception:
                 del update_data[field]
     if update_data:
@@ -1404,6 +1454,7 @@ async def get_wallet(request: Request):
     if not wallet:
         wallet = {"user_id": user["user_id"], "balance": 0, "total_earned": 0, "total_withdrawn": 0, "pending_withdrawal": 0}
         await db.wallets.insert_one(wallet)
+        wallet.pop("_id", None)
     return wallet
 
 @api_router.get("/brand/wallet")
@@ -1413,6 +1464,7 @@ async def get_brand_wallet(request: Request):
     if not wallet:
         wallet = {"user_id": user["user_id"], "balance": 0, "total_deposited": 0, "total_spent": 0, "locked_in_campaigns": 0}
         await db.brand_wallets.insert_one(wallet)
+        wallet.pop("_id", None)
     
     # Get payment info for deposits
     settings = await db.platform_settings.find_one({"settings_id": "global_settings"}, {"_id": 0})
@@ -1606,13 +1658,26 @@ async def upload_image(request: Request, file: UploadFile = File(...)):
     
     ext = file.filename.split(".")[-1] if "." in file.filename else "png"
     filename = f"{user['user_id']}_{uuid.uuid4().hex[:8]}.{ext}"
-    filepath = UPLOAD_DIR / filename
+    storage_path = f"{APP_NAME}/uploads/{filename}"
     
-    with open(filepath, "wb") as f:
-        f.write(contents)
+    try:
+        result = put_object(storage_path, contents, file.content_type or "image/png")
+        file_url = f"/api/files/{result['path']}"
+    except Exception as e:
+        logger.error(f"Object storage upload failed: {e}")
+        raise HTTPException(status_code=500, detail="File upload failed")
     
-    file_url = f"/api/uploads/{filename}"
     return {"url": file_url, "filename": filename}
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str):
+    """Serve files from object storage"""
+    try:
+        data, content_type = get_object(path)
+        from fastapi.responses import Response
+        return Response(content=data, media_type=content_type)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
 
 # ======================== LINK TRACKING ========================
 
@@ -2726,7 +2791,7 @@ async def verify_screenshot_ai(submission_id: str, screenshot_base64: str, campa
                 json_str = response.split("```")[1].split("```")[0]
             
             result = json.loads(json_str.strip())
-        except:
+        except Exception:
             result = {"raw_response": response, "confidence": 0}
         
         # Determine approval status
@@ -2907,6 +2972,12 @@ async def notify_matching_influencers(campaign: dict):
 
 @app.on_event("startup")
 async def startup_event():
+    try:
+        init_storage()
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.warning(f"Object storage init deferred: {e}")
+    
     # Create admin user if not exists
     admin_email = "admin@sponsorme.com"
     admin = await db.users.find_one({"email": admin_email})

@@ -148,6 +148,10 @@
 - **Fixed Mobile Profile Save**: Base64 in JSON body exceeded CDN limit. Three-layer fix: frontend compresses + uploads via multipart, backend auto-converts base64→file, DB cleanup.
 - **Fixed Verification Status Display**: Null/undefined status now shows "Pending" not "Rejected"
 
+### Database Reset & Object Storage Migration (DONE - Mar 2026)
+- **Database Reset**: Cleared all test data (113 users, 56 profiles, 10 campaigns, 232 notifications, etc.). Preserved admin account, payment methods, platform settings, support config.
+- **Emergent Object Storage**: Migrated file uploads from ephemeral local filesystem to persistent cloud object storage. New files served via `/api/files/...`, legacy local files still served via `/api/uploads/...`.
+
 ### Bug Fix - checkEligibility Matching Logic (DONE - Mar 2026)
 - **Platform Detection Fallback**: When `verified_platforms` is empty, platforms are now detected from social URL fields (facebook_url→facebook, instagram_url→instagram, etc.)
 - **Case-Insensitive Matching**: All tier, platform, and category comparisons normalized to lowercase
