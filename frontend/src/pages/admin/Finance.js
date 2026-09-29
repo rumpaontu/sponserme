@@ -24,7 +24,10 @@ import {
   Smartphone,
   Gift,
   Eye,
-  X
+  X,
+  FileText,
+  ArrowUpRight,
+  ArrowDownRight
 } from 'lucide-react';
 
 const AdminFinance = () => {
@@ -40,6 +43,7 @@ const AdminFinance = () => {
     rocket_number: ''
   });
   const [deposits, setDeposits] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingPayment, setSavingPayment] = useState(false);
@@ -53,9 +57,10 @@ const AdminFinance = () => {
   const fetchData = async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [financeRes, depositsRes] = await Promise.all([
+      const [financeRes, depositsRes, txnRes] = await Promise.all([
         fetch(`${API}/admin/finance`, { headers }),
-        fetch(`${API}/admin/deposits`, { headers })
+        fetch(`${API}/admin/deposits`, { headers }),
+        fetch(`${API}/admin/transactions`, { headers })
       ]);
 
       if (financeRes.ok) {
@@ -72,6 +77,7 @@ const AdminFinance = () => {
         });
       }
       if (depositsRes.ok) setDeposits(await depositsRes.json());
+      if (txnRes.ok) setTransactions(await txnRes.json());
     } catch (err) {
       console.error('Failed to fetch finance:', err);
     } finally {
@@ -208,7 +214,13 @@ const AdminFinance = () => {
         </Card>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <Card className="border-zinc-200">
+            <CardContent className="p-6">
+              <p className="text-sm text-zinc-500">Total Fees Collected</p>
+              <p className="text-2xl font-bold text-[#10B981]" data-testid="total-fees-collected">৳{finance?.total_fees_collected?.toFixed(2) || '0.00'}</p>
+            </CardContent>
+          </Card>
           <Card className="border-zinc-200">
             <CardContent className="p-6">
               <p className="text-sm text-zinc-500">Pending Deposits</p>
@@ -229,7 +241,7 @@ const AdminFinance = () => {
           </Card>
           <Card className="border-zinc-200">
             <CardContent className="p-6">
-              <p className="text-sm text-zinc-500">Paid to Influencers</p>
+              <p className="text-sm text-zinc-500">Net Paid to Influencers</p>
               <p className="text-2xl font-bold text-zinc-900">৳{finance?.total_paid_to_influencers?.toFixed(2) || '0.00'}</p>
             </CardContent>
           </Card>
@@ -242,6 +254,12 @@ const AdminFinance = () => {
               Pending Deposits 
               {pendingDeposits.length > 0 && (
                 <Badge className="ml-2 bg-yellow-500">{pendingDeposits.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="transactions" data-testid="transactions-tab">
+              Transaction Log
+              {transactions.length > 0 && (
+                <Badge className="ml-2 bg-[#6C63FF]/80">{transactions.length}</Badge>
               )}
             </TabsTrigger>
             <TabsTrigger value="payment">Payment Numbers</TabsTrigger>
@@ -473,6 +491,86 @@ const AdminFinance = () => {
                       </div>
                       );
                     })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Transaction Log Tab */}
+          <TabsContent value="transactions" data-testid="transactions-content">
+            <Card className="border-zinc-200">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-[#6C63FF]" />
+                  Transaction Audit Log ({transactions.length})
+                </CardTitle>
+                <p className="text-sm text-zinc-500">Complete record of all platform fee collections</p>
+              </CardHeader>
+              <CardContent>
+                {transactions.length === 0 ? (
+                  <div className="text-center py-8 text-zinc-500">
+                    <FileText className="w-12 h-12 mx-auto mb-3 text-zinc-300" />
+                    <p>No transactions recorded yet</p>
+                    <p className="text-xs mt-1">Transactions appear when campaigns are created or submissions are approved</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {transactions.map((txn) => (
+                      <div key={txn.transaction_id} className={`p-4 rounded-xl border ${
+                        txn.type === 'campaign_creation_fee' 
+                          ? 'bg-[#6C63FF]/5 border-[#6C63FF]/20' 
+                          : 'bg-[#00D2FF]/5 border-[#00D2FF]/20'
+                      }`} data-testid={`txn-${txn.transaction_id}`}>
+                        <div className="flex items-start justify-between">
+                          <div className="flex items-start gap-3">
+                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                              txn.type === 'campaign_creation_fee'
+                                ? 'bg-[#6C63FF]/10'
+                                : 'bg-[#00D2FF]/10'
+                            }`}>
+                              {txn.type === 'campaign_creation_fee' ? (
+                                <Building2 className="w-5 h-5 text-[#6C63FF]" />
+                              ) : (
+                                <Users className="w-5 h-5 text-[#00D2FF]" />
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-zinc-900 text-sm">
+                                {txn.type === 'campaign_creation_fee' ? 'Brand Campaign Fee' : 'Influencer Task Fee'}
+                              </p>
+                              <p className="text-xs text-zinc-500 mt-0.5">
+                                Campaign: {txn.campaign_title || 'N/A'}
+                              </p>
+                              {txn.type === 'submission_approval' && (
+                                <div className="flex gap-3 mt-1 text-xs text-zinc-400">
+                                  <span>Gross: ৳{txn.gross_amount?.toFixed(2)}</span>
+                                  <span>Fee: {txn.influencer_fee_percentage}%</span>
+                                  <span>Influencer got: ৳{txn.influencer_received?.toFixed(2)}</span>
+                                  <span>Approved by: {txn.approved_by}</span>
+                                </div>
+                              )}
+                              {txn.type === 'campaign_creation_fee' && (
+                                <div className="flex gap-3 mt-1 text-xs text-zinc-400">
+                                  <span>Budget: ৳{txn.campaign_budget?.toFixed(2)}</span>
+                                  <span>Fee: {txn.brand_fee_percentage}%</span>
+                                  <span>Total charged: ৳{txn.total_charged?.toFixed(2)}</span>
+                                </div>
+                              )}
+                              <p className="text-xs text-zinc-400 mt-1">
+                                {new Date(txn.created_at).toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-lg font-bold text-[#10B981]">
+                              +৳{txn.admin_fee?.toFixed(2)}
+                            </p>
+                            <p className="text-xs text-zinc-400">platform fee</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </CardContent>

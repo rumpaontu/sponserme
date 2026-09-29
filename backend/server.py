@@ -1339,6 +1339,20 @@ async def create_campaign(data: CampaignCreate, request: Request):
         upsert=True
     )
     
+    # Record transaction for audit trail
+    await db.transactions.insert_one({
+        "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+        "type": "campaign_creation_fee",
+        "campaign_id": campaign_id,
+        "campaign_title": data.title,
+        "brand_id": user["user_id"],
+        "campaign_budget": data.total_budget,
+        "brand_fee_percentage": brand_fee,
+        "admin_fee": admin_fee_amount,
+        "total_charged": total_required,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
     # Process referral bonus for brand (2% of campaign budget)
     await process_referral_bonus(user["user_id"], data.total_budget, "brand_campaign")
     
@@ -1349,6 +1363,7 @@ async def create_campaign(data: CampaignCreate, request: Request):
         "campaign_id": campaign_id, 
         "message": "Campaign created",
         "budget": data.total_budget,
+        "brand_fee_percentage": brand_fee,
         "admin_fee": admin_fee_amount,
         "total_charged": total_required
     }
@@ -1395,29 +1410,38 @@ async def approve_submission(submission_id: str, request: Request):
     if campaign.get("remaining_budget", 0) < amount:
         raise HTTPException(status_code=400, detail="Campaign budget exhausted")
     
-    # Update submission status
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Update submission status with full fee breakdown
     await db.submissions.update_one(
         {"submission_id": submission_id},
-        {"$set": {"status": "approved", "amount_earned": influencer_amount}}
+        {"$set": {
+            "status": "approved",
+            "amount_earned": influencer_amount,
+            "gross_amount": amount,
+            "admin_fee": admin_cut,
+            "fee_percentage": influencer_fee,
+            "processed_at": now
+        }}
     )
     
-    # Update influencer wallet (credit)
+    # Update influencer wallet (credit net amount)
     await db.wallets.update_one(
         {"user_id": submission["influencer_id"]},
         {"$inc": {"balance": influencer_amount, "total_earned": influencer_amount}},
         upsert=True
     )
     
-    # Update campaign remaining budget
+    # Update campaign remaining budget (deduct gross amount)
     await db.campaigns.update_one(
         {"campaign_id": submission["campaign_id"]},
         {"$inc": {"remaining_budget": -amount}}
     )
     
-    # Release locked amount from brand wallet
+    # Release locked amount from brand wallet and track spending
     await db.brand_wallets.update_one(
         {"user_id": campaign["brand_id"]},
-        {"$inc": {"locked_in_campaigns": -amount}}
+        {"$inc": {"locked_in_campaigns": -amount, "total_spent": amount}}
     )
     
     # Add influencer fee to admin wallet
@@ -1427,22 +1451,40 @@ async def approve_submission(submission_id: str, request: Request):
         upsert=True
     )
     
-    # Process referral bonus for influencer (1% of earnings)
+    # Record transaction for audit trail
+    await db.transactions.insert_one({
+        "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+        "type": "submission_approval",
+        "submission_id": submission_id,
+        "campaign_id": submission["campaign_id"],
+        "campaign_title": campaign.get("title", ""),
+        "brand_id": campaign["brand_id"],
+        "influencer_id": submission["influencer_id"],
+        "gross_amount": amount,
+        "influencer_fee_percentage": influencer_fee,
+        "admin_fee": admin_cut,
+        "influencer_received": influencer_amount,
+        "approved_by": "brand",
+        "created_at": now
+    })
+    
+    # Process referral bonus for influencer (based on net earnings)
     await process_referral_bonus(submission["influencer_id"], influencer_amount, "influencer_earning")
     
     # Create notification for influencer
     await create_notification(
         submission["influencer_id"],
         "Submission Approved!",
-        f"Your submission for '{campaign['title']}' was approved. ৳{influencer_amount:.2f} added to wallet.",
+        f"Your submission for '{campaign['title']}' was approved. ৳{influencer_amount:.2f} added to wallet (৳{amount:.2f} gross - {influencer_fee}% platform fee).",
         "submission_status"
     )
     
     return {
         "message": "Submission approved", 
         "gross_amount": amount,
-        "influencer_received": influencer_amount, 
-        "admin_fee": admin_cut
+        "fee_percentage": influencer_fee,
+        "admin_fee": admin_cut,
+        "influencer_received": influencer_amount
     }
 
 # ======================== WALLET ROUTES ========================
@@ -1810,7 +1852,9 @@ async def get_finance_dashboard(request: Request):
         "admin_balance": admin_wallet.get("balance", 0),
         "total_from_brands": admin_wallet.get("total_from_brands", 0),
         "total_from_influencers": admin_wallet.get("total_from_influencers", 0),
+        "total_fees_collected": admin_wallet.get("total_from_brands", 0) + admin_wallet.get("total_from_influencers", 0),
         "total_paid_to_influencers": total_paid_to_influencers,
+        "total_gross_paid": sum(s.get("gross_amount", s.get("amount_earned", 0)) for s in submissions),
         "total_brand_budget": total_brand_budget,
         "pending_payouts": pending_amount,
         "pending_deposits": pending_deposit_amount,
@@ -1822,6 +1866,13 @@ async def get_finance_dashboard(request: Request):
         "brand_referral_percentage": settings.get("brand_referral_percentage", 2.0) if settings else 2.0,
         "influencer_referral_percentage": settings.get("influencer_referral_percentage", 1.0) if settings else 1.0
     }
+
+@api_router.get("/admin/transactions")
+async def get_transaction_history(request: Request):
+    """Get platform transaction audit trail"""
+    await require_role(request, ["admin"])
+    transactions = await db.transactions.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return transactions
 
 @api_router.put("/admin/settings/fees")
 async def update_platform_fees(request: Request):
@@ -2520,31 +2571,36 @@ async def process_task_review(submission_id: str, request: Request):
         fee = pay_amount * (influencer_fee_pct / 100)
         net_amount = pay_amount - fee
         
-        # Update submission
+        now = datetime.now(timezone.utc).isoformat()
+        
+        # Update submission with full fee breakdown
         await db.submissions.update_one(
             {"submission_id": submission_id},
             {"$set": {
                 "status": "approved",
                 "ai_verification_status": "approved",
                 "amount_earned": net_amount,
-                "processed_at": datetime.now(timezone.utc).isoformat()
+                "gross_amount": pay_amount,
+                "admin_fee": fee,
+                "fee_percentage": influencer_fee_pct,
+                "processed_at": now
             }}
         )
         
-        # Credit influencer wallet
+        # Credit influencer wallet (net amount after fee)
         await db.wallets.update_one(
             {"user_id": submission["influencer_id"]},
             {"$inc": {"balance": net_amount, "total_earned": net_amount}},
             upsert=True
         )
         
-        # Deduct from campaign budget
+        # Deduct from campaign budget (gross amount)
         await db.campaigns.update_one(
             {"campaign_id": submission["campaign_id"]},
             {"$inc": {"remaining_budget": -pay_amount}}
         )
         
-        # Deduct from brand locked budget
+        # Deduct from brand locked budget and track spending
         await db.brand_wallets.update_one(
             {"user_id": campaign["brand_id"]},
             {"$inc": {"locked_in_campaigns": -pay_amount, "total_spent": pay_amount}}
@@ -2557,18 +2613,41 @@ async def process_task_review(submission_id: str, request: Request):
             upsert=True
         )
         
-        # Process referral bonus
-        await process_referral_bonus(submission["influencer_id"], pay_amount, "influencer_earning")
+        # Record transaction for audit trail
+        await db.transactions.insert_one({
+            "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+            "type": "submission_approval",
+            "submission_id": submission_id,
+            "campaign_id": submission["campaign_id"],
+            "campaign_title": campaign.get("title", ""),
+            "brand_id": campaign["brand_id"],
+            "influencer_id": submission["influencer_id"],
+            "gross_amount": pay_amount,
+            "influencer_fee_percentage": influencer_fee_pct,
+            "admin_fee": fee,
+            "influencer_received": net_amount,
+            "approved_by": "admin",
+            "created_at": now
+        })
+        
+        # Process referral bonus (based on net earnings)
+        await process_referral_bonus(submission["influencer_id"], net_amount, "influencer_earning")
         
         # Notify influencer
         await create_notification(
             submission["influencer_id"],
             "Task Approved!",
-            f"Your submission for '{campaign['title']}' was approved! ৳{net_amount:.2f} credited to your wallet.",
+            f"Your submission for '{campaign['title']}' was approved! ৳{net_amount:.2f} credited to your wallet (৳{pay_amount:.2f} gross - {influencer_fee_pct}% platform fee).",
             "submission"
         )
         
-        return {"message": "Submission approved", "amount_credited": net_amount}
+        return {
+            "message": "Submission approved",
+            "gross_amount": pay_amount,
+            "fee_percentage": influencer_fee_pct,
+            "admin_fee": fee,
+            "influencer_received": net_amount
+        }
     
     else:
         await db.submissions.update_one(
