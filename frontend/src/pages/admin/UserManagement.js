@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
   Users, Search, Ban, Trash2, RotateCcw, ShieldAlert,
-  ChevronDown, ExternalLink
+  ChevronDown, ExternalLink, Award
 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
@@ -25,6 +25,15 @@ const AdminUserManagement = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [processing, setProcessing] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [tiers, setTiers] = useState([]);
+  const [assigningTier, setAssigningTier] = useState(null);
+
+  const fetchTiers = async () => {
+    try {
+      const res = await fetch(`${API}/admin/tiers`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setTiers(await res.json());
+    } catch (e) { console.error(e); }
+  };
 
   const fetchUsers = async () => {
     try {
@@ -43,7 +52,7 @@ const AdminUserManagement = () => {
     }
   };
 
-  useEffect(() => { fetchUsers(); }, [roleFilter, statusFilter]);
+  useEffect(() => { fetchUsers(); fetchTiers(); }, [roleFilter, statusFilter]);
 
   useEffect(() => {
     const timer = setTimeout(() => { if (search.length >= 2 || search.length === 0) fetchUsers(); }, 400);
@@ -72,6 +81,22 @@ const AdminUserManagement = () => {
       setProcessing(null);
       setConfirmAction(null);
     }
+  };
+
+  const assignTier = async (userId, tierId) => {
+    setAssigningTier(userId);
+    try {
+      const res = await fetch(`${API}/admin/assign-tier`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ influencer_id: userId, tier_id: tierId || null })
+      });
+      if (res.ok) {
+        toast.success(tierId ? 'Tier assigned!' : 'Tier removed');
+        fetchUsers();
+      } else toast.error('Failed to assign tier');
+    } catch (e) { toast.error('Network error'); }
+    finally { setAssigningTier(null); }
   };
 
   const statusBadge = (status) => {
@@ -149,6 +174,7 @@ const AdminUserManagement = () => {
                 <tr>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">User</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">Role</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">Tier</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">Status</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">Details</th>
                   <th className="text-right px-5 py-3 text-xs font-semibold text-zinc-500 uppercase tracking-wider">Actions</th>
@@ -165,6 +191,25 @@ const AdminUserManagement = () => {
                       </div>
                     </td>
                     <td className="px-5 py-3">{roleBadge(u.role)}</td>
+                    <td className="px-5 py-3">
+                      {u.role === 'influencer' ? (
+                        <select
+                          value={u.tier_id || ''}
+                          onChange={(e) => assignTier(u.user_id, e.target.value)}
+                          disabled={assigningTier === u.user_id}
+                          className="text-xs px-2 py-1.5 rounded-lg border border-zinc-200 bg-white min-w-[110px]"
+                          style={u.tier_color ? { borderColor: u.tier_color + '60', color: u.tier_color } : {}}
+                          data-testid={`tier-select-${u.user_id}`}
+                        >
+                          <option value="">No Tier</option>
+                          {tiers.map(t => (
+                            <option key={t.tier_id} value={t.tier_id}>{t.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-zinc-400">-</span>
+                      )}
+                    </td>
                     <td className="px-5 py-3">{statusBadge(u.account_status)}</td>
                     <td className="px-5 py-3">
                       <div className="text-xs text-zinc-500">

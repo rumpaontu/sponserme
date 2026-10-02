@@ -206,8 +206,11 @@ const InfluencerCard = ({ influencer, campaigns, onInvite }) => {
               <h3 className="font-semibold text-zinc-900 truncate">{inf.display_name}</h3>
             </Link>
             <div className="flex items-center gap-2 mt-1">
-              <Badge variant="outline" className="text-xs border-[#6C63FF] text-[#6C63FF]">
-                {inf.follower_tier}
+              <Badge
+                className="text-xs text-white border-0"
+                style={{ backgroundColor: inf.tier_color || '#6C63FF' }}
+              >
+                {inf.tier_label || inf.follower_tier}
               </Badge>
               <CheckCircle2 className="w-4 h-4 text-[#10B981]" />
             </div>

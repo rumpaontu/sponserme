@@ -124,8 +124,11 @@ const InfluencerPublicProfile = () => {
                     Joined {new Date(profile.member_since).toLocaleDateString()}
                   </span>
                   {profile.follower_tier && (
-                    <Badge variant="outline" className="border-[#6C63FF] text-[#6C63FF]">
-                      {profile.follower_tier} followers
+                    <Badge
+                      className="text-white border-0"
+                      style={{ backgroundColor: profile.tier_color || '#6C63FF' }}
+                    >
+                      {profile.tier_label || `${profile.follower_tier} followers`}
                     </Badge>
                   )}
                 </div>

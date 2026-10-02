@@ -28,6 +28,7 @@ import AdminTaskReview from "@/pages/admin/TaskReview";
 import AdminPaymentSettings from "@/pages/admin/PaymentSettings";
 import AdminSupportCenter from "@/pages/admin/SupportCenter";
 import AdminCampaigns from "@/pages/admin/Campaigns";
+import AdminTierManagement from "@/pages/admin/TierManagement";
 import SupportWidget from "@/components/SupportWidget";
 import BrandPublicProfile from "@/pages/profiles/BrandProfile";
 import InfluencerPublicProfile from "@/pages/profiles/InfluencerProfile";
@@ -358,6 +359,11 @@ function AppRouter() {
       <Route path="/admin/campaigns" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminCampaigns />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin/tiers" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminTierManagement />
         </ProtectedRoute>
       } />
       

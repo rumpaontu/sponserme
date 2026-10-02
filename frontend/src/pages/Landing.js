@@ -28,6 +28,14 @@ const TikTokIcon = () => (
 const Landing = () => {
   const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [dynamicTiers, setDynamicTiers] = React.useState([]);
+
+  React.useEffect(() => {
+    fetch(`${process.env.REACT_APP_BACKEND_URL}/api/tiers`)
+      .then(r => r.json())
+      .then(setDynamicTiers)
+      .catch(() => {});
+  }, []);
 
   const features = [
     {
@@ -58,8 +66,6 @@ const Landing = () => {
     { name: "TikTok", icon: <TikTokIcon />, color: "bg-black" },
     { name: "YouTube", icon: <Youtube className="w-5 h-5" />, color: "bg-red-600" }
   ];
-
-  const tiers = ["1K+", "5K+", "10K+", "50K+", "100K+"];
 
   return (
     <div className="min-h-screen bg-white">
@@ -267,9 +273,16 @@ const Landing = () => {
 
           <div className="mt-12 text-center">
             <p className="text-sm text-zinc-500 mb-4">Verified Influencer Tiers</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              {tiers.map(tier => (
-                <span key={tier} className="tier-badge">{tier} Followers</span>
+            <div className="flex flex-wrap justify-center gap-3" data-testid="tier-badges-row">
+              {dynamicTiers.map(tier => (
+                <span
+                  key={tier.tier_id}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold text-white shadow-sm"
+                  style={{ backgroundColor: tier.color }}
+                  data-testid={`tier-badge-${tier.tier_id}`}
+                >
+                  {tier.label}
+                </span>
               ))}
             </div>
           </div>

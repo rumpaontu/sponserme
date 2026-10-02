@@ -919,6 +919,8 @@ async def get_influencer_directory(
             "profile_picture": p.get("profile_picture"),
             "bio": p.get("bio", ""),
             "follower_tier": p.get("follower_tier"),
+            "tier_color": p.get("tier_color"),
+            "tier_label": p.get("tier_label"),
             "verified_platforms": p.get("verified_platforms", []),
             "categories": p.get("categories", []),
             "social_links": {
@@ -1897,13 +1899,23 @@ async def verify_influencer(data: VerificationAction, request: Request):
         
         platforms = list(set(platforms))
         
+        # Look up dynamic tier from DB
+        tier_doc = await db.influencer_tiers.find_one({"name": {"$regex": f"^{tier.replace('+', '')}\\+?$", "$options": "i"}}, {"_id": 0}) if tier else None
+        
+        update_fields = {
+            "verification_status": "verified",
+            "follower_tier": tier,
+            "verified_platforms": platforms
+        }
+        if tier_doc:
+            update_fields["tier_id"] = tier_doc["tier_id"]
+            update_fields["tier_name"] = tier_doc["name"]
+            update_fields["tier_color"] = tier_doc["color"]
+            update_fields["tier_label"] = tier_doc["label"]
+        
         await db.influencer_profiles.update_one(
             {"user_id": data.influencer_id},
-            {"$set": {
-                "verification_status": "verified",
-                "follower_tier": tier,
-                "verified_platforms": platforms
-            }}
+            {"$set": update_fields}
         )
         await create_notification(
             data.influencer_id,
@@ -2253,6 +2265,9 @@ async def get_all_users(request: Request, role: str = None, status: str = None, 
             if profile:
                 item["verification_status"] = profile.get("verification_status", "pending")
                 item["follower_tier"] = profile.get("follower_tier")
+                item["tier_id"] = profile.get("tier_id")
+                item["tier_color"] = profile.get("tier_color")
+                item["tier_label"] = profile.get("tier_label")
         elif u["role"] == "brand":
             profile = await db.brand_profiles.find_one({"user_id": u["user_id"]}, {"_id": 0})
             if profile:
@@ -2904,6 +2919,10 @@ async def get_influencer_public_profile(user_id: str, request: Request):
         "bio": profile.get("bio") if profile else None,
         "verification_status": profile.get("verification_status") if profile else "pending",
         "follower_tier": profile.get("follower_tier") if profile else None,
+        "tier_id": profile.get("tier_id") if profile else None,
+        "tier_name": profile.get("tier_name") if profile else None,
+        "tier_color": profile.get("tier_color") if profile else None,
+        "tier_label": profile.get("tier_label") if profile else None,
         "verified_platforms": profile.get("verified_platforms") if profile else [],
         "social_links": {
             "facebook": profile.get("facebook_url") if profile else None,
@@ -3264,8 +3283,124 @@ async def startup_event():
             {"method_id": "pm_rocket", "name": "Rocket", "slug": "rocket", "account_number": "01XXXXXXXXX", "account_type": "personal", "logo_url": None, "is_active": True, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()},
         ]
         await db.payment_methods.insert_many(default_methods)
+    
+    # Seed default influencer tiers if none exist
+    tier_count = await db.influencer_tiers.count_documents({})
+    if tier_count == 0:
+        for t in DEFAULT_TIERS:
+            t["created_at"] = datetime.now(timezone.utc).isoformat()
+        await db.influencer_tiers.insert_many([dict(t) for t in DEFAULT_TIERS])
+        logger.info("Default influencer tiers seeded")
 
 # Include the router
+# ======================== INFLUENCER TIERS ========================
+
+DEFAULT_TIERS = [
+    {"tier_id": "tier_1k", "name": "1K+", "label": "1K+ Followers", "min_followers": 1000, "sort_order": 1, "color": "#6C63FF", "theme": "indigo", "is_active": True},
+    {"tier_id": "tier_5k", "name": "5K+", "label": "5K+ Followers", "min_followers": 5000, "sort_order": 2, "color": "#3B82F6", "theme": "blue", "is_active": True},
+    {"tier_id": "tier_10k", "name": "10K+", "label": "10K+ Followers", "min_followers": 10000, "sort_order": 3, "color": "#8B5CF6", "theme": "purple", "is_active": True},
+    {"tier_id": "tier_50k", "name": "50K+", "label": "50K+ Followers", "min_followers": 50000, "sort_order": 4, "color": "#10B981", "theme": "emerald", "is_active": True},
+    {"tier_id": "tier_100k", "name": "100K+", "label": "100K+ Followers", "min_followers": 100000, "sort_order": 5, "color": "#F59E0B", "theme": "gold", "is_active": True},
+]
+
+@api_router.get("/tiers")
+async def get_public_tiers():
+    """Public: get all active tiers for homepage display"""
+    tiers = await db.influencer_tiers.find({"is_active": True}, {"_id": 0}).sort("sort_order", 1).to_list(50)
+    return tiers
+
+@api_router.get("/admin/tiers")
+async def admin_get_tiers(request: Request):
+    await require_role(request, ["admin"])
+    tiers = await db.influencer_tiers.find({}, {"_id": 0}).sort("sort_order", 1).to_list(50)
+    return tiers
+
+@api_router.post("/admin/tiers")
+async def admin_create_tier(request: Request):
+    await require_role(request, ["admin"])
+    body = await request.json()
+    tier_id = f"tier_{uuid.uuid4().hex[:8]}"
+    max_order = await db.influencer_tiers.find_one(sort=[("sort_order", -1)])
+    next_order = (max_order.get("sort_order", 0) + 1) if max_order else 1
+    tier = {
+        "tier_id": tier_id,
+        "name": body["name"],
+        "label": body.get("label", f"{body['name']} Followers"),
+        "min_followers": body.get("min_followers", 0),
+        "sort_order": body.get("sort_order", next_order),
+        "color": body.get("color", "#6C63FF"),
+        "theme": body.get("theme", "indigo"),
+        "is_active": body.get("is_active", True),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.influencer_tiers.insert_one(tier)
+    return {"message": "Tier created", "tier_id": tier_id}
+
+@api_router.put("/admin/tiers/{tier_id}")
+async def admin_update_tier(tier_id: str, request: Request):
+    await require_role(request, ["admin"])
+    body = await request.json()
+    update = {}
+    for field in ["name", "label", "min_followers", "sort_order", "color", "theme", "is_active"]:
+        if field in body:
+            update[field] = body[field]
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    result = await db.influencer_tiers.update_one({"tier_id": tier_id}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Tier not found")
+    return {"message": "Tier updated"}
+
+@api_router.delete("/admin/tiers/{tier_id}")
+async def admin_delete_tier(tier_id: str, request: Request):
+    await require_role(request, ["admin"])
+    result = await db.influencer_tiers.delete_one({"tier_id": tier_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Tier not found")
+    # Clear tier from influencers who had this tier
+    await db.influencer_profiles.update_many(
+        {"tier_id": tier_id},
+        {"$unset": {"tier_id": ""}, "$set": {"follower_tier": None}}
+    )
+    return {"message": "Tier deleted"}
+
+@api_router.post("/admin/assign-tier")
+async def admin_assign_tier(request: Request):
+    """Admin assigns/overrides a tier for an influencer"""
+    await require_role(request, ["admin"])
+    body = await request.json()
+    influencer_id = body.get("influencer_id")
+    tier_id = body.get("tier_id")  # can be null to remove tier
+    
+    profile = await db.influencer_profiles.find_one({"user_id": influencer_id}, {"_id": 0})
+    if not profile:
+        raise HTTPException(status_code=404, detail="Influencer not found")
+    
+    if tier_id:
+        tier = await db.influencer_tiers.find_one({"tier_id": tier_id}, {"_id": 0})
+        if not tier:
+            raise HTTPException(status_code=404, detail="Tier not found")
+        await db.influencer_profiles.update_one(
+            {"user_id": influencer_id},
+            {"$set": {
+                "tier_id": tier_id,
+                "follower_tier": tier["name"].lower() + "+",
+                "tier_name": tier["name"],
+                "tier_color": tier["color"],
+                "tier_label": tier["label"],
+                "verification_status": "verified"
+            }}
+        )
+        await create_notification(influencer_id, "Tier Updated!", f"You've been assigned the {tier['label']} badge!", "general")
+        return {"message": f"Assigned {tier['label']} tier"}
+    else:
+        await db.influencer_profiles.update_one(
+            {"user_id": influencer_id},
+            {"$unset": {"tier_id": "", "tier_name": "", "tier_color": "", "tier_label": ""}, "$set": {"follower_tier": None}}
+        )
+        return {"message": "Tier removed"}
+
 # ======================== SOCIAL FEED ========================
 
 NICHE_TAGS = [

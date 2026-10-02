@@ -111,7 +111,9 @@ const InfluencerPortfolio = ({ profile, shareUrl }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   {profile.follower_tier && (
-                    <Badge className="bg-[#6C63FF] text-white">{profile.follower_tier} Followers</Badge>
+                    <Badge className="text-white border-0" style={{ backgroundColor: profile.tier_color || '#6C63FF' }}>
+                      {profile.tier_label || `${profile.follower_tier} Followers`}
+                    </Badge>
                   )}
                   {profile.categories?.map(c => (
                     <Badge key={c} variant="outline" className="text-xs">{c}</Badge>

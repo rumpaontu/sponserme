@@ -78,6 +78,15 @@
 - Responsive: 4-col desktop, 2x2 mobile
 - Animated indigo pulse dot header badge
 
+### Dynamic Influencer Tier Badge System (DONE - Oct 2026)
+- **Admin Tier Management** (`/admin/tiers`): Full CRUD — add, edit, delete tiers with name, label, min_followers, color theme (8 presets), sort order, active toggle
+- **Default Tiers Seeded**: 1K+ (Indigo), 5K+ (Blue), 10K+ (Purple), 50K+ (Emerald), 100K+ (Gold)
+- **Admin Tier Assignment**: Admin can assign/override any influencer's tier from User Management table via dropdown
+- **Homepage Dynamic Badges**: Replaced hardcoded tiers with DB-fetched colored badges under "Verified Influencer Tiers"
+- **Profile Integration**: Influencer Profile, Public Portfolio, Brand Directory all show dynamic colored tier badges
+- **DB Collections**: `influencer_tiers` (CRUD), `influencer_profiles` updated with `tier_id`, `tier_name`, `tier_color`, `tier_label`
+- All 13+ tests passed (iteration 19)
+
 ---
 
 ## Pending / Upcoming Tasks
