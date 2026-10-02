@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/App';
+import LiveStatsBanner from '@/components/LiveStatsBanner';
 import { 
   Sparkles, 
   TrendingUp, 
@@ -233,6 +234,9 @@ const Landing = () => {
           </div>
         </div>
       </section>
+
+      {/* Live Stats Banner */}
+      <LiveStatsBanner />
 
       {/* Platforms Section */}
       <section id="platforms" className="py-20 bg-zinc-50 px-4 sm:px-6 lg:px-8">

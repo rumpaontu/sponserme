@@ -2814,6 +2814,22 @@ async def get_public_campaigns():
     campaigns = await db.campaigns.find({"status": "active"}, {"_id": 0}).to_list(20)
     return campaigns
 
+@api_router.get("/v1/stats/live")
+async def get_live_stats():
+    """Public endpoint for live platform metrics"""
+    creators = await db.users.count_documents({"role": "influencer"})
+    brands = await db.users.count_documents({"role": "brand"})
+    campaigns = await db.campaigns.count_documents({})
+    pipeline = [{"$group": {"_id": None, "total": {"$sum": "$total_earned"}}}]
+    result = await db.wallets.aggregate(pipeline).to_list(1)
+    total_paid = result[0]["total"] if result else 0
+    return {
+        "creators": creators,
+        "brands": brands,
+        "campaigns": campaigns,
+        "total_paid": round(total_paid, 2)
+    }
+
 # ======================== PUBLIC PROFILE ROUTES ========================
 
 @api_router.get("/profile/brand/{user_id}")

@@ -71,6 +71,13 @@
 - **Brand UI**: "Boost" button (amber star) on active non-featured campaigns, "Boosted" badge on featured ones
 - All 12+ tests passed (iteration 18)
 
+### Live Platform Metrics Banner (DONE - Oct 2026)
+- `LiveStatsBanner` component with CountUp animation + intersection observer
+- Public `GET /api/v1/stats/live` endpoint (no auth required)
+- 4 stats: Creators, Brands, Campaigns, Total Paid Out (৳)
+- Responsive: 4-col desktop, 2x2 mobile
+- Animated indigo pulse dot header badge
+
 ---
 
 ## Pending / Upcoming Tasks
