@@ -99,27 +99,25 @@ const AdminPayouts = () => {
             ) : (
               <div className="space-y-3">
                 {pendingWithdrawals.map((w) => (
-                  <div key={w.withdrawal_id} className="flex items-center justify-between p-4 bg-yellow-50 rounded-xl border border-yellow-200">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center">
+                  <div key={w.withdrawal_id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-4 w-full overflow-hidden bg-yellow-50 rounded-xl border border-yellow-200">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-12 h-12 rounded-lg bg-yellow-100 flex items-center justify-center shrink-0">
                         <Banknote className="w-6 h-6 text-yellow-600" />
                       </div>
-                      <div>
-                        <p className="font-semibold text-zinc-900">{w.user_name}</p>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-zinc-900 truncate">{w.user_name}</p>
                         <div className="flex items-center gap-2 text-sm text-zinc-500">
-                          <Smartphone className="w-4 h-4" />
-                          <span>{w.payment_method.toUpperCase()}</span>
-                          <span>•</span>
-                          <span>{w.payment_number}</span>
+                          <Smartphone className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{w.payment_method.toUpperCase()} • {w.payment_number}</span>
                         </div>
                         <p className="text-xs text-zinc-400">
                           Requested: {new Date(w.requested_at).toLocaleString()}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                       <span className="text-2xl font-bold text-zinc-900">৳{w.amount.toFixed(2)}</span>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 shrink-0">
                         <Button
                           size="sm"
                           className="bg-green-600 hover:bg-green-700"
@@ -163,9 +161,9 @@ const AdminPayouts = () => {
             ) : (
               <div className="space-y-3">
                 {processedWithdrawals.map((w) => (
-                  <div key={w.withdrawal_id} className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl">
-                    <div className="flex items-center gap-4">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                  <div key={w.withdrawal_id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-3 w-full overflow-hidden bg-zinc-50 rounded-xl">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
                         w.status === 'paid' ? 'bg-green-100' : 'bg-red-100'
                       }`}>
                         {w.status === 'paid' ? (
@@ -174,14 +172,14 @@ const AdminPayouts = () => {
                           <XCircle className="w-5 h-5 text-red-600" />
                         )}
                       </div>
-                      <div>
-                        <p className="font-medium text-zinc-900">{w.user_name}</p>
-                        <p className="text-sm text-zinc-500">
+                      <div className="min-w-0">
+                        <p className="font-medium text-zinc-900 truncate">{w.user_name}</p>
+                        <p className="text-sm text-zinc-500 truncate">
                           {w.payment_method.toUpperCase()} • {w.payment_number}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                       <div className="text-right">
                         <span className="text-lg font-bold text-zinc-900">৳{w.amount.toFixed(2)}</span>
                         <p className="text-xs text-zinc-400">

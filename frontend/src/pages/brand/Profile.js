@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
 import { getUploadUrl } from '@/utils/uploadUrl';
-import { Camera, Building2, Globe, Save, Image, Gift, Copy, Share2, ExternalLink } from 'lucide-react';
+import { Camera, Building2, Globe, Save, ImageIcon, Gift, Copy, Share2, ExternalLink } from 'lucide-react';
 
 const BrandProfile = () => {
   const { user, token, API } = useAuth();
@@ -64,7 +64,7 @@ const BrandProfile = () => {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) => {
-        const img = new Image();
+        const img = document.createElement('img');
         img.onload = () => {
           const canvas = document.createElement('canvas');
           let w = img.width, h = img.height;
@@ -72,10 +72,12 @@ const BrandProfile = () => {
           canvas.width = w;
           canvas.height = h;
           canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+          canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
         };
+        img.onerror = () => resolve(file);
         img.src = e.target.result;
       };
+      reader.onerror = () => resolve(file);
       reader.readAsDataURL(file);
     });
   };
@@ -89,10 +91,14 @@ const BrandProfile = () => {
       return;
     }
     
-    const compressed = await compressImage(file);
-    const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
-    setPendingFiles({ ...pendingFiles, [field]: compressedFile });
-    setProfile({ ...profile, [field]: URL.createObjectURL(compressed) });
+    try {
+      const compressed = await compressImage(file);
+      const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg') || 'upload.jpg', { type: 'image/jpeg' });
+      setPendingFiles(prev => ({ ...prev, [field]: compressedFile }));
+      setProfile(prev => ({ ...prev, [field]: URL.createObjectURL(compressed) }));
+    } catch {
+      toast.error('Failed to process image');
+    }
   };
 
   const uploadFileIfNeeded = async (field) => {
@@ -232,7 +238,7 @@ const BrandProfile = () => {
                     {profile.logo_url ? (
                       <img src={profile.logo_url?.startsWith('data:') ? profile.logo_url : getUploadUrl(profile.logo_url, API)} alt="Brand Logo" className="w-full h-full object-cover" />
                     ) : (
-                      <Image className="w-8 h-8 text-zinc-400" />
+                      <ImageIcon className="w-8 h-8 text-zinc-400" />
                     )}
                   </div>
                   <button

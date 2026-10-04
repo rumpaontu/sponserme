@@ -287,7 +287,13 @@ const BrandWallet = () => {
                     <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
                       <p className="text-sm text-amber-800 font-medium">Important:</p>
                       <p className="text-sm text-amber-700 mt-1">
-                        Use "Send Money" option. After payment, note your Transaction ID and take a screenshot of the confirmation.
+                        {(() => {
+                          const type = (selectedMethod.account_type || 'personal').toLowerCase();
+                          if (type === 'agent') return 'Use "Cash Out" option.';
+                          if (type === 'merchant') return 'Use "Make Payment" option.';
+                          return 'Use "Send Money" option.';
+                        })()}{' '}
+                        After payment, note your Transaction ID and take a screenshot of the confirmation.
                       </p>
                     </div>
                     <div className="flex gap-3">

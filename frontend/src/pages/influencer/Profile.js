@@ -82,7 +82,7 @@ const InfluencerProfile = () => {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) => {
-        const img = new Image();
+        const img = document.createElement('img');
         img.onload = () => {
           const canvas = document.createElement('canvas');
           let w = img.width, h = img.height;
@@ -90,10 +90,12 @@ const InfluencerProfile = () => {
           canvas.width = w;
           canvas.height = h;
           canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+          canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
         };
+        img.onerror = () => resolve(file);
         img.src = e.target.result;
       };
+      reader.onerror = () => resolve(file);
       reader.readAsDataURL(file);
     });
   };
@@ -107,10 +109,14 @@ const InfluencerProfile = () => {
       return;
     }
     
-    const compressed = await compressImage(file);
-    const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
-    setPendingFile(compressedFile);
-    setProfile({ ...profile, profile_picture: URL.createObjectURL(compressed) });
+    try {
+      const compressed = await compressImage(file);
+      const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg') || 'upload.jpg', { type: 'image/jpeg' });
+      setPendingFile(compressedFile);
+      setProfile(prev => ({ ...prev, profile_picture: URL.createObjectURL(compressed) }));
+    } catch {
+      toast.error('Failed to process image');
+    }
   };
 
   const handleSave = async () => {
