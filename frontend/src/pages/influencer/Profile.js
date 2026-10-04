@@ -111,7 +111,7 @@ const InfluencerProfile = () => {
     
     try {
       const compressed = await compressImage(file);
-      const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg') || 'upload.jpg', { type: 'image/jpeg' });
+      const compressedFile = new File([compressed], (file.name || 'upload').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
       setPendingFile(compressedFile);
       setProfile(prev => ({ ...prev, profile_picture: URL.createObjectURL(compressed) }));
     } catch {

@@ -93,7 +93,8 @@ const BrandProfile = () => {
     
     try {
       const compressed = await compressImage(file);
-      const compressedFile = new File([compressed], file.name.replace(/\.\w+$/, '.jpg') || 'upload.jpg', { type: 'image/jpeg' });
+      const safeName = (file.name || 'upload').replace(/\.\w+$/, '') + '.jpg';
+      const compressedFile = new File([compressed], safeName, { type: 'image/jpeg' });
       setPendingFiles(prev => ({ ...prev, [field]: compressedFile }));
       setProfile(prev => ({ ...prev, [field]: URL.createObjectURL(compressed) }));
     } catch {
@@ -120,6 +121,8 @@ const BrandProfile = () => {
     throw new Error(`Failed to upload ${field}`);
   };
 
+  const isLocalUrl = (url) => !url || url.startsWith('data:') || url.startsWith('blob:');
+
   const handleSave = async () => {
     if (!profile.company_name) {
       toast.error('Company name is required');
@@ -138,12 +141,8 @@ const BrandProfile = () => {
       if (pendingFiles.logo_url) {
         logoUrl = await uploadFileIfNeeded('logo_url');
       }
-      setPendingFiles({});
       
-      // Don't send base64 data URLs
-      const cleanPic = picUrl && picUrl.startsWith('data:') ? null : (picUrl || null);
-      const cleanLogo = logoUrl && logoUrl.startsWith('data:') ? null : (logoUrl || null);
-      
+      // Only send persisted URLs (not blob: or data: URLs)
       const res = await fetch(`${API}/brand/profile`, {
         method: 'PUT',
         headers: { 
@@ -152,16 +151,23 @@ const BrandProfile = () => {
         },
         credentials: 'include',
         body: JSON.stringify({
-          profile_picture: cleanPic,
+          profile_picture: isLocalUrl(picUrl) ? null : picUrl,
           company_name: profile.company_name,
           brand_tagline: profile.brand_tagline || null,
           website: profile.website || null,
-          logo_url: cleanLogo,
+          logo_url: isLocalUrl(logoUrl) ? null : logoUrl,
           description: profile.description || null
         })
       });
 
       if (res.ok) {
+        // Update local state with persisted server URLs
+        setPendingFiles({});
+        setProfile(prev => ({
+          ...prev,
+          profile_picture: isLocalUrl(picUrl) ? prev.profile_picture : picUrl,
+          logo_url: isLocalUrl(logoUrl) ? prev.logo_url : logoUrl
+        }));
         toast.success('Profile updated successfully!');
       } else {
         const errData = await res.json().catch(() => ({}));
