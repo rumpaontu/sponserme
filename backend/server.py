@@ -3593,6 +3593,99 @@ async def delete_feed_post(post_id: str, request: Request):
     await db.feed_comments.delete_many({"post_id": post_id})
     return {"message": "Post deleted"}
 
+@api_router.delete("/feed/comments/{comment_id}")
+async def delete_feed_comment(comment_id: str, request: Request):
+    """Delete a comment — allowed by comment author, post owner, or admin"""
+    user = await get_current_user(request)
+    comment = await db.feed_comments.find_one({"comment_id": comment_id}, {"_id": 0})
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    
+    post = await db.feed_posts.find_one({"post_id": comment["post_id"]}, {"_id": 0})
+    is_comment_author = comment["user_id"] == user["user_id"]
+    is_post_owner = post and post["user_id"] == user["user_id"]
+    is_admin = user["role"] == "admin"
+    
+    if not (is_comment_author or is_post_owner or is_admin):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    await db.feed_comments.delete_one({"comment_id": comment_id})
+    await db.feed_posts.update_one({"post_id": comment["post_id"]}, {"$inc": {"comment_count": -1}})
+    return {"message": "Comment deleted"}
+
+@api_router.post("/feed/report")
+async def report_content(request: Request):
+    """Report a post or comment"""
+    user = await get_current_user(request)
+    body = await request.json()
+    content_type = body.get("content_type")  # "post" or "comment"
+    content_id = body.get("content_id")
+    reason = body.get("reason", "")
+    
+    if content_type not in ("post", "comment") or not content_id or not reason:
+        raise HTTPException(status_code=400, detail="content_type, content_id, and reason required")
+    
+    # Prevent duplicate reports
+    existing = await db.reports.find_one({"content_id": content_id, "reporter_id": user["user_id"]})
+    if existing:
+        raise HTTPException(status_code=400, detail="You already reported this content")
+    
+    # Fetch content snapshot
+    if content_type == "post":
+        content = await db.feed_posts.find_one({"post_id": content_id}, {"_id": 0})
+    else:
+        content = await db.feed_comments.find_one({"comment_id": content_id}, {"_id": 0})
+    if not content:
+        raise HTTPException(status_code=404, detail="Content not found")
+    
+    report = {
+        "report_id": f"rpt_{uuid.uuid4().hex[:10]}",
+        "content_type": content_type,
+        "content_id": content_id,
+        "content_text": content.get("text", ""),
+        "content_user_id": content.get("user_id"),
+        "content_user_name": content.get("user_name"),
+        "reporter_id": user["user_id"],
+        "reporter_name": user.get("name", ""),
+        "reason": reason,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.reports.insert_one(report)
+    return {"message": "Report submitted. Our team will review it."}
+
+@api_router.get("/admin/reports")
+async def admin_get_reports(request: Request):
+    await require_role(request, ["admin"])
+    reports = await db.reports.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return reports
+
+@api_router.post("/admin/reports/{report_id}/resolve")
+async def admin_resolve_report(report_id: str, request: Request):
+    await require_role(request, ["admin"])
+    body = await request.json()
+    action = body.get("action")  # "dismiss", "delete_content", "delete_and_ban"
+    
+    report = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    
+    if action == "delete_content":
+        if report["content_type"] == "post":
+            await db.feed_posts.delete_one({"post_id": report["content_id"]})
+            await db.feed_comments.delete_many({"post_id": report["content_id"]})
+        else:
+            cmt = await db.feed_comments.find_one({"comment_id": report["content_id"]})
+            if cmt:
+                await db.feed_comments.delete_one({"comment_id": report["content_id"]})
+                await db.feed_posts.update_one({"post_id": cmt["post_id"]}, {"$inc": {"comment_count": -1}})
+    
+    await db.reports.update_many(
+        {"content_id": report["content_id"]},
+        {"$set": {"status": "resolved", "resolved_action": action, "resolved_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    return {"message": f"Report resolved with action: {action}"}
+
 app.include_router(api_router)
 
 # CORS

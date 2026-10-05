@@ -35,7 +35,8 @@ import {
   ClipboardCheck,
   Headphones,
   Star,
-  Award
+  Award,
+  Flag
 } from 'lucide-react';
 import { playNotificationSound } from '@/utils/notificationSound';
 
@@ -99,6 +100,7 @@ const DashboardLayout = ({ children }) => {
           { path: '/admin/task-review', label: 'Task Review', icon: ClipboardCheck },
           { path: '/admin/campaigns', label: 'Campaigns', icon: Star },
           { path: '/admin/tiers', label: 'Influencer Tiers', icon: Award },
+          { path: '/admin/reports', label: 'Reports', icon: Flag },
           { path: '/admin/users', label: 'User Management', icon: UserCog },
           { path: '/admin/composer', label: 'Broadcast', icon: Send },
           { path: '/admin/finance', label: 'Finance', icon: Banknote },
