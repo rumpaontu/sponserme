@@ -3686,7 +3686,7 @@ async def admin_resolve_report(report_id: str, request: Request):
     )
     return {"message": f"Report resolved with action: {action}"}
 
-app.include_router(api_router)
+app.include_router(api_router, prefix="/api")
 
 # CORS
 app.add_middleware(
